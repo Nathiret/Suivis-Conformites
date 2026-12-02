@@ -306,6 +306,8 @@ select.finput{cursor:pointer;appearance:none;-webkit-appearance:none;background-
   .stats{gap:7px;order:98;width:100%}
   .stat{font-size:11px}
   #btnClear{order:97}
+  .done-sep .done-hint{display:none}
+  #btnDone{flex:1 1 100%;justify-content:center;padding:8px 12px;font-size:13px}
 
   /* Barre de contrôles mobile */
   .mob-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--surf);border-bottom:1px solid var(--bord);flex-shrink:0}
@@ -341,6 +343,17 @@ input[type=date].finput::-webkit-datetime-edit,input[type=time].finput::-webkit-
 
 /* Regroupements repliables (vue Contrôles) */
 .ctl-h{cursor:pointer;user-select:none;-webkit-user-select:none}
+/* Section repliable « Contrôles faits » (Tableau et Fiches) */
+.done-sep{scroll-margin-top:8px}
+.done-sep .done-h{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--txt2);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.done-sep .chev{display:inline-block;font-size:11px;color:var(--txt3);transition:transform .15s}
+.done-sep:not(.open) .chev{transform:rotate(-90deg)}
+.done-sep .done-hint{font-weight:400;text-transform:none;letter-spacing:0;color:var(--txt3);font-size:11px}
+tr.done-sep td{background:var(--surf2);padding:11px 12px}
+tr.done-sep:hover td{background:var(--surf3)}
+.grid .done-sep{grid-column:1/-1;padding:6px 2px 0}
+.stat-lbl{color:var(--txt3);font-weight:600}
+#btnDone .cbadge{min-width:18px;padding:0 6px}
 .ctl-h .chev{display:inline-block;font-size:11px;color:var(--txt3);transition:transform .15s}
 .ctl-sec.collapsed .ctl-h .chev{transform:rotate(-90deg)}
 .ctl-sec.collapsed .ctl-body{display:none}
@@ -457,11 +470,7 @@ input[type=date].finput::-webkit-datetime-edit,input[type=time].finput::-webkit-
         <option value="">Toutes</option><option>À Faire !</option><option>À Placer !</option><option>À Modifier !</option><option>Faites</option>
       </select>
     </div>
-    <div class="fg"><span class="flabel">Infl. ext.</span>
-      <select class="fsel" id="fExt" onchange="filter()">
-        <option value="">Tous</option><option value="OUI !">OUI !</option><option value="NON">NON</option>
-      </select>
-    </div>
+    <button class="chip chip-done" id="btnDone" onclick="toggleDone(true)" title="Afficher les chantiers dont le contrôle est fait">✔ Contrôles faits <span class="cbadge" id="doneCount">0</span></button>
     <button class="btn btn-ghost btn-sm" id="btnClear" onclick="clearFilters()" title="Réinitialiser les filtres">✕</button>
     <div class="stats" id="stats"></div>
     <div class="vt">
@@ -564,6 +573,9 @@ let curRow = null;
 let curOrig = '';         // nom du chantier tel qu'il était à l'ouverture (vérifié par le script)
 let editing = false;
 let mineOnly = false;
+let showDone = false;      // section « Contrôles faits » dépliée
+let mainRows = [];         // chantiers affichés dans la liste principale
+let doneRows = [];         // chantiers dont le contrôle est fait (section repliable)
 let loading = false;
 let loaded = false;
 let lastSync = 0;
@@ -867,7 +879,6 @@ function filter() {
   const fTy = document.getElementById('fType').value;
   const fC  = document.getElementById('fCtrl').value;
   const fE  = document.getElementById('fEtiq').value;
-  const fEx = document.getElementById('fExt').value;
 
   filtered = allData.filter(r => {
     if (mineOnly && !isMine(r)) return false;
@@ -876,7 +887,6 @@ function filter() {
     if (fTy && normalizeType(r.type) !== fTy) return false;
     if (fC && (r.controle === 'Planifié' ? 'Prévu' : r.controle) !== fC) return false;
     if (fE && !(r.etiquettes || '').includes(fE)) return false;
-    if (fEx && r.facteurs !== fEx) return false;
     if (q) {
       const hay = `${r.chantier} ${r.adresse} ${r.contact} ${r.technicien} ${r.type} ${r.etiquettes} ${r.note}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -906,13 +916,48 @@ function filter() {
     });
   }
 
+  mainRows = filtered.filter(r => !isDone(r));
+  doneRows = filtered.filter(isDone);
   renderStats();
+  updateDoneBtn();
   render();
   updateFilterBadge();
 }
 
+// Chantier « terminé côté contrôle » : contrôle fait ET plans / étiquettes en ordre
+function isDone(r) {
+  if (r.controle !== 'Fait') return false;
+  const plansOk = !norm(r.plans) || norm(r.plans) === 'fait';
+  const etiqOk = !/a faire|a placer|a modifier/.test(norm(r.etiquettes));
+  return plansOk && etiqOk;
+}
+// La section est dépliée si on l'a demandé, ou si une recherche / le filtre Contrôle « Fait » est actif
+function isDoneOpen() {
+  return showDone || !!document.getElementById('searchInput').value || document.getElementById('fCtrl').value === 'Fait';
+}
+function updateDoneBtn() {
+  const b = document.getElementById('btnDone');
+  if (!b) return;
+  b.classList.toggle('on', isDoneOpen());
+  document.getElementById('doneCount').textContent = doneRows.length;
+}
+function toggleDone(fromBtn) {
+  // fermé -> on déplie ; dépliée seulement par recherche / filtre -> on la fixe ouverte ; sinon on replie
+  showDone = (isDoneOpen() && showDone) ? false : true;
+  filter();
+  if (showDone) {
+    if (fromBtn) document.getElementById('toolbar').classList.remove('mob-open');
+    updateFilterBadge();
+    if (fromBtn) {
+      const sec = document.getElementById('doneSec');
+      if (sec) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    }
+  }
+}
+
 function clearFilters() {
-  ['searchInput','fStatut','fTech','fType','fCtrl','fEtiq','fExt'].forEach(id => {
+  showDone = false;
+  ['searchInput','fStatut','fTech','fType','fCtrl','fEtiq'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -936,9 +981,10 @@ function toggleMobFilters() {
 }
 
 function activeFilterCount() {
-  return ['fStatut','fTech','fType','fCtrl','fEtiq','fExt']
+  return ['fStatut','fTech','fType','fCtrl','fEtiq']
     .filter(id => document.getElementById(id).value).length
-    + (document.getElementById('searchInput').value ? 1 : 0);
+    + (document.getElementById('searchInput').value ? 1 : 0)
+    + (showDone ? 1 : 0);
 }
 
 function updateFilterBadge() {
@@ -954,14 +1000,17 @@ function updateFilterBadge() {
 //  RENDER
 // ═══════════════════════════════════════════════
 function renderStats() {
+  // Les chantiers « contrôle fait » ne comptent que si leur section est dépliée
+  const rows = isDoneOpen() ? filtered : mainRows;
   const counts = {};
-  filtered.forEach(r => { counts[r.statut] = (counts[r.statut]||0)+1; });
+  rows.forEach(r => { counts[r.statut] = (counts[r.statut]||0)+1; });
   const colors = {'En cours':'#e3b341','Terminé':'#3fb950','Plannifié':'#8ec5d6','À plannifier':'#c084fc','Attente acompte':'#ff7b72'}; // = couleurs des badges
   const order = s => { const i = STATUT_ORDER.indexOf(s); return i < 0 ? 99 : i; };
   document.getElementById('stats').innerHTML =
+    `<div class="stat stat-lbl" title="Les pastilles comptent des chantiers, selon leur statut">Chantiers :</div>` +
     Object.entries(counts).sort((a,b) => order(a[0]) - order(b[0])).map(([s,c]) =>
       `<div class="stat"><div class="sdot" style="background:${colors[s]||'#8b949e'}"></div><span>${esc(s||'Sans statut')} <span class="cbadge">${c}</span></span></div>`
-    ).join('') + `<div class="stat" style="color:var(--txt3)">Total <span class="cbadge">${filtered.length}</span></div>`;
+    ).join('') + `<div class="stat" style="color:var(--txt3)">Total <span class="cbadge">${rows.length}</span></div>`;
 }
 
 function setView(v) {
@@ -998,9 +1047,9 @@ const cols = [
 
 function renderTable(el) {
   const arr = k => !sortKey||k!==sortKey?'':sortDir>0?' ↑':' ↓';
-  el.innerHTML = `<div class="tbl-outer at-start"><div class="tbl-wrap"><table><thead><tr>${cols.map(c=>
-    `<th class="${c.k===sortKey?'sorted':''}" onclick="sortBy('${c.k}')">${c.l}${arr(c.k)}</th>`
-  ).join('')}</tr></thead><tbody>${filtered.map(r=>`
+  const open = isDoneOpen();
+  const sep = doneRows.length ? `<tr class="done-sep${open?' open':''}" id="doneSec" onclick="toggleDone()"><td colspan="${cols.length}"><div class="done-h"><span class="chev">▾</span>Contrôles faits <span class="cbadge">${doneRows.length}</span><span class="done-hint">contrôle fait, plans et étiquettes en ordre</span></div></td></tr>` : '';
+  const rowHtml = r => `
     <tr onclick="openDet(${r._row})">
       <td class="cn">${esc(r.chantier)}</td>
       <td class="addr" title="${esc(r.adresse)}">${esc(r.adresse)}</td>
@@ -1012,7 +1061,10 @@ function renderTable(el) {
       <td>${bCtrl(r.controle)}</td>
       <td>${bEtiq(r.etiquettes)}</td>
       <td>${bExt(r.facteurs)}</td>
-    </tr>`).join('')}</tbody></table></div></div>`;
+    </tr>`;
+  el.innerHTML = `<div class="tbl-outer at-start"><div class="tbl-wrap"><table><thead><tr>${cols.map(c=>
+    `<th class="${c.k===sortKey?'sorted':''}" onclick="sortBy('${c.k}')">${c.l}${arr(c.k)}</th>`
+  ).join('')}</tr></thead><tbody>${mainRows.map(rowHtml).join('')}${sep}${open ? doneRows.map(rowHtml).join('') : ''}</tbody></table></div></div>`;
   // Ombres gauche/droite fixes : indiquent qu'il reste du tableau à faire défiler
   const wrap = el.querySelector('.tbl-wrap');
   const outer = el.querySelector('.tbl-outer');
@@ -1025,7 +1077,9 @@ function renderTable(el) {
 }
 
 function renderCards(el) {
-  el.innerHTML = `<div class="grid">${filtered.map(r=>`
+  const open = isDoneOpen();
+  const sep = doneRows.length ? `<div class="done-sep${open?' open':''}" id="doneSec" onclick="toggleDone()"><div class="done-h"><span class="chev">▾</span>Contrôles faits <span class="cbadge">${doneRows.length}</span><span class="done-hint">contrôle fait, plans et étiquettes en ordre</span></div></div>` : '';
+  const cardHtml = r => `
     <div class="card" onclick="openDet(${r._row})">
       ${r.facteurs==='OUI !'?'<div class="ext-dot" title="Influences externes (⚠️)"></div>':''}
       <div class="card-top"><div class="card-name">${esc(r.chantier)}</div>${bStatut(r.statut)}</div>
@@ -1042,7 +1096,8 @@ function renderCards(el) {
         <span class="card-contact">${r.contact?'👤 '+esc(r.contact):''}</span>
         <span class="card-date">${esc(r.debut)}</span>
       </div>
-    </div>`).join('')}</div>`;
+    </div>`;
+  el.innerHTML = `<div class="grid">${mainRows.map(cardHtml).join('')}${sep}${open ? doneRows.map(cardHtml).join('') : ''}</div>`;
 }
 
 // Vue « Contrôles » : contrôles datés à venir, puis contrôles sans date à fixer
