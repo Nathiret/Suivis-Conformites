@@ -182,7 +182,12 @@ tr:hover td{background:var(--surf2);color:var(--txt);cursor:pointer}
 .card-contact{font-size:12px;color:var(--txt3)}
 .card-date{font-size:11px;color:var(--txt3);font-family:monospace}
 .card-note{font-size:12px;color:var(--txt2);background:var(--surf2);border-left:2px solid var(--accent);padding:6px 10px;border-radius:0 4px 4px 0;margin-top:8px;line-height:1.45}
-.ext-dot{position:absolute;top:11px;right:11px;width:7px;height:7px;border-radius:50%;background:var(--err)}
+.badge.has-ext{position:relative;padding-right:12px}
+.ext-pin{position:absolute;top:-4px;right:-4px;width:9px;height:9px;border-radius:50%;background:var(--err);border:2px solid var(--surf);cursor:pointer;z-index:3}
+.ext-pin::before{content:'';position:absolute;inset:-9px}
+.ext-pin::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:#2a1618;color:#ffb4ae;border:1px solid rgba(248,81,73,.45);padding:5px 9px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;box-shadow:var(--sh);pointer-events:none;opacity:0;visibility:hidden;transition:opacity .12s}
+.ext-pin.show::after{opacity:1;visibility:visible}
+@media(hover:hover){.ext-pin:hover::after{opacity:1;visibility:visible}}
 
 /* VUE CONTRÔLES */
 .ctl-sec{margin-bottom:26px;max-width:900px}
@@ -867,7 +872,7 @@ function normalizeType(t) {
 }
 
 function populateFilters() {
-  const techs = uniq(allData.map(r => r.technicien)).sort((a,b) => a.localeCompare(b,'fr'));
+  const techs = uniq(allData.map(r => r.technicien)).filter(t => norm(t) !== 'eddy').sort((a,b) => a.localeCompare(b,'fr'));
   const usedCats = TYPE_CATEGORIES.filter(cat => allData.some(r => normalizeType(r.type) === cat));
   sel('fTech', techs);
   sel('fType', usedCats);
@@ -1097,7 +1102,6 @@ function renderCards(el) {
   const sep = doneRows.length ? `<div class="done-sep${open?' open':''}" id="doneSec" onclick="toggleDone()"><div class="done-h"><span class="chev">▾</span>📦 Chantiers archivés <span class="cbadge">${doneRows.length}</span><span class="done-hint">contrôle fait, plans et étiquettes en ordre</span></div></div>` : '';
   const cardHtml = r => `
     <div class="card" onclick="openDet(${r._row})">
-      ${r.facteurs==='OUI !'?'<div class="ext-dot" title="Influences externes (⚠️)"></div>':''}
       <div class="card-top"><div class="card-name">${esc(r.chantier)}</div>${bStatutCard(r.statut)}</div>
       ${r.adresse?`<div class="card-addr">📍 ${esc(r.adresse)}</div>`:''}
       ${(r.type||r.technicien)?`<div class="card-meta" style="margin-bottom:5px">
@@ -1105,7 +1109,7 @@ function renderCards(el) {
         ${r.technicien?`<span class="tech-tag">${esc(r.technicien)}</span>`:''}
       </div>`:''}
       <div class="card-meta">
-        ${bPlanCard(r.plans)}${bCtrlCard(r.controle)}${bEtiqCard(r.etiquettes)}
+        ${bPlanExt(r)}${bCtrlCard(r.controle)}${bEtiqCard(r.etiquettes)}
       </div>
       ${r.note?`<div class="card-note">${esc(r.note)}</div>`:''}
       <div class="card-ft">
@@ -1173,7 +1177,7 @@ function renderControls(el) {
         <div class="ctl-name">${esc(r.chantier)}</div>
         <div class="ctl-addr">📍 ${esc(r.adresse) || '—'}</div>
         ${info ? `<div class="ctl-info">${info}</div>` : ''}
-        ${withTime ? '' : `<div class="ctl-badges">${bCtrlCard(r.controle)}${bPlanCard(r.plans)}${bEtiqCard(r.etiquettes)}</div>`}
+        ${withTime ? (isExt(r) ? `<div class="ctl-badges">${bPlanExt(r)}</div>` : '') : `<div class="ctl-badges">${bCtrlCard(r.controle)}${bPlanExt(r)}${bEtiqCard(r.etiquettes)}</div>`}
         ${acts}
       </div>
       <div class="ctl-side">${done}${bStatutCard(r.statut)}${r.technicien?`<span class="tech-tag">${esc(r.technicien)}</span>`:''}</div>
@@ -1279,6 +1283,20 @@ function bExt(f) {
 function bPlanCard(p) { return badge(COUL_PLANS, p, '📐'); }
 function bCtrlCard(c) { return badge(COUL_CTRL, c, '🔍'); }
 function bEtiqCard(e) { return badge(COUL_ETIQ, e, '🏷️'); }
+// Influences externes à faire : pastille rouge sur le badge Plans, bulle au survol (ordinateur) ou au toucher (téléphone)
+function isExt(r) { return r.facteurs === 'OUI !'; }
+function bPlanExt(r) {
+  if (!isExt(r)) return bPlanCard(r.plans);
+  const pin = `<span class="ext-pin" role="button" tabindex="0" data-tip="⚠️ Influences externes à faire" onclick="event.stopPropagation();tipToggle(this)"></span>`;
+  const b = r.plans ? bPlanCard(r.plans) : `<span class="badge b-def">📐 —</span>`;
+  return b.replace('class="badge ', 'class="badge has-ext ').replace(/<\/span>$/, pin + '</span>');
+}
+function tipToggle(el) {
+  const on = !el.classList.contains('show');
+  document.querySelectorAll('.ext-pin.show').forEach(x => x.classList.remove('show'));
+  if (on) el.classList.add('show');
+}
+document.addEventListener('click', () => document.querySelectorAll('.ext-pin.show').forEach(x => x.classList.remove('show')));
 function bStatutCard(s) { return badge(COUL_STATUT, s, '🏗️'); }
 
 // ═══════════════════════════════════════════════
