@@ -546,7 +546,7 @@ tr.done-sep:hover td{background:var(--surf3)}
         <div class="fld"><div class="flbl">Statut</div>
           <select class="finput" id="n_statut"><option>En cours</option><option>Plannifié</option><option>À plannifier</option><option>Attente acompte</option><option>Terminé</option></select></div>
         <div class="fld"><div class="flbl">Technicien</div>
-          <select class="finput" id="n_tech"><option value="">—</option><option>Nathan</option><option>Melvyn</option><option>Gary</option><option>Gabriel</option><option>Eddy</option><option>Logan</option><option>Multi</option><option>Théo</option></select></div>
+          <select class="finput" id="n_tech"><option value="">—</option><option>Nathan</option><option>Melvyn</option><option>Gary</option><option>Gabriel</option><option>Logan</option><option>Multi</option><option>Théo</option></select></div>
         <div class="fld"><div class="flbl">Plans</div>
           <select class="finput" id="n_plans"><option value="">—</option><option>À faire</option><option>Commencé</option><option>En attente</option><option>À Imprimer</option><option>Fait</option></select></div>
         <div class="fld"><div class="flbl">Date début</div>
@@ -1296,7 +1296,13 @@ function tipToggle(el) {
   document.querySelectorAll('.ext-pin.show').forEach(x => x.classList.remove('show'));
   if (on) el.classList.add('show');
 }
-document.addEventListener('click', () => document.querySelectorAll('.ext-pin.show').forEach(x => x.classList.remove('show')));
+// Bulle ouverte : un toucher / clic ailleurs la ferme SEULEMENT (n'ouvre pas la fiche ni un lien en dessous)
+document.addEventListener('click', e => {
+  const open = document.querySelector('.ext-pin.show');
+  if (!open || e.target.closest('.ext-pin')) return;
+  open.classList.remove('show');
+  e.preventDefault(); e.stopPropagation();
+}, true);
 function bStatutCard(s) { return badge(COUL_STATUT, s, '🏗️'); }
 
 // ═══════════════════════════════════════════════
@@ -1391,7 +1397,7 @@ function renderDet() {
     </div></div>
     <div class="dsec"><div class="dsec-ttl">Statut & Affectation</div><div class="fg2">
       ${f('Statut','statut','text',STATUT_ORDER)}
-      ${f('Technicien','technicien','text',['Nathan','Melvyn','Gary','Gabriel','Eddy','Logan','Multi','Théo'])}
+      ${f('Technicien','technicien','text',['Nathan','Melvyn','Gary','Gabriel','Logan','Multi','Théo'])}
       ${f('Plans','plans','text',['À faire','Commencé','En attente','À Imprimer','Fait'])}
       ${f('Étiquettes','etiquettes','text',['À Faire !','À Placer !','À Modifier !','Faites'])}
     </div></div>
