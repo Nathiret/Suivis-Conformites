@@ -307,7 +307,7 @@ select.finput{cursor:pointer;appearance:none;-webkit-appearance:none;background-
   .stat{font-size:11px}
   #btnClear{order:97}
   .done-sep .done-hint{display:none}
-  #btnDone{flex:1 1 100%;justify-content:center;padding:8px 12px;font-size:13px}
+  #btnDone,#btnClear{margin-top:6px;font-size:12px;padding:4px 11px}
 
   /* Barre de contrôles mobile */
   .mob-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--surf);border-bottom:1px solid var(--bord);flex-shrink:0}
@@ -343,7 +343,7 @@ input[type=date].finput::-webkit-datetime-edit,input[type=time].finput::-webkit-
 
 /* Regroupements repliables (vue Contrôles) */
 .ctl-h{cursor:pointer;user-select:none;-webkit-user-select:none}
-/* Section repliable « Contrôles faits » (Tableau et Fiches) */
+/* Section repliable « Chantiers archivés » (Tableau et Fiches) */
 .done-sep{scroll-margin-top:8px}
 .done-sep .done-h{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--txt2);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;-webkit-user-select:none}
 .done-sep .chev{display:inline-block;font-size:11px;color:var(--txt3);transition:transform .15s}
@@ -460,6 +460,11 @@ tr.done-sep:hover td{background:var(--surf3)}
     <div class="fg"><span class="flabel">Type</span>
       <select class="fsel" id="fType" onchange="filter()"></select>
     </div>
+    <div class="fg"><span class="flabel">Plans</span>
+      <select class="fsel" id="fPlans" onchange="filter()">
+        <option value="">Tous</option><option>À faire</option><option>Commencé</option><option>En attente</option><option>À Imprimer</option><option>Fait</option>
+      </select>
+    </div>
     <div class="fg"><span class="flabel">Contrôle</span>
       <select class="fsel" id="fCtrl" onchange="filter()">
         <option value="">Tous</option><option>À prévoir</option><option>En attente</option><option>Prévu</option><option>Fait</option><option>Non-conforme !</option>
@@ -470,8 +475,8 @@ tr.done-sep:hover td{background:var(--surf3)}
         <option value="">Toutes</option><option>À Faire !</option><option>À Placer !</option><option>À Modifier !</option><option>Faites</option>
       </select>
     </div>
-    <button class="chip chip-done" id="btnDone" onclick="toggleDone(true)" title="Afficher les chantiers dont le contrôle est fait">✔ Contrôles faits <span class="cbadge" id="doneCount">0</span></button>
-    <button class="btn btn-ghost btn-sm" id="btnClear" onclick="clearFilters()" title="Réinitialiser les filtres">✕</button>
+    <button class="chip chip-done" id="btnDone" onclick="toggleDone(true)" title="Afficher les chantiers archivés (contrôle fait, plans et étiquettes en ordre)">📦 Chantiers archivés <span class="cbadge" id="doneCount">0</span></button>
+    <button class="btn btn-secondary btn-sm" id="btnClear" onclick="clearFilters()" title="Remettre tous les filtres à zéro" style="display:none">✕ Réinitialiser</button>
     <div class="stats" id="stats"></div>
     <div class="vt">
       <button data-view="table" onclick="setView('table')"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Tableau</button>
@@ -573,7 +578,7 @@ let curRow = null;
 let curOrig = '';         // nom du chantier tel qu'il était à l'ouverture (vérifié par le script)
 let editing = false;
 let mineOnly = false;
-let showDone = false;      // section « Contrôles faits » dépliée
+let showDone = false;      // section « Chantiers archivés » dépliée
 let mainRows = [];         // chantiers affichés dans la liste principale
 let doneRows = [];         // chantiers dont le contrôle est fait (section repliable)
 let loading = false;
@@ -879,6 +884,7 @@ function filter() {
   const fTy = document.getElementById('fType').value;
   const fC  = document.getElementById('fCtrl').value;
   const fE  = document.getElementById('fEtiq').value;
+  const fP  = document.getElementById('fPlans').value;
 
   filtered = allData.filter(r => {
     if (mineOnly && !isMine(r)) return false;
@@ -887,6 +893,7 @@ function filter() {
     if (fTy && normalizeType(r.type) !== fTy) return false;
     if (fC && (r.controle === 'Planifié' ? 'Prévu' : r.controle) !== fC) return false;
     if (fE && !(r.etiquettes || '').includes(fE)) return false;
+    if (fP && norm(r.plans) !== norm(fP)) return false;
     if (q) {
       const hay = `${r.chantier} ${r.adresse} ${r.contact} ${r.technicien} ${r.type} ${r.etiquettes} ${r.note}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -924,7 +931,7 @@ function filter() {
   updateFilterBadge();
 }
 
-// Chantier « terminé côté contrôle » : contrôle fait ET plans / étiquettes en ordre
+// Chantier archivé : contrôle fait ET plans / étiquettes en ordre
 function isDone(r) {
   if (r.controle !== 'Fait') return false;
   const plansOk = !norm(r.plans) || norm(r.plans) === 'fait';
@@ -957,7 +964,7 @@ function toggleDone(fromBtn) {
 
 function clearFilters() {
   showDone = false;
-  ['searchInput','fStatut','fTech','fType','fCtrl','fEtiq'].forEach(id => {
+  ['searchInput','fStatut','fTech','fType','fPlans','fCtrl','fEtiq'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -981,7 +988,7 @@ function toggleMobFilters() {
 }
 
 function activeFilterCount() {
-  return ['fStatut','fTech','fType','fCtrl','fEtiq']
+  return ['fStatut','fTech','fType','fPlans','fCtrl','fEtiq']
     .filter(id => document.getElementById(id).value).length
     + (document.getElementById('searchInput').value ? 1 : 0)
     + (showDone ? 1 : 0);
@@ -992,6 +999,7 @@ function updateFilterBadge() {
   const badge = document.getElementById('filterBadge');
   badge.textContent = n;
   badge.style.display = n ? '' : 'none';
+  document.getElementById('btnClear').style.display = n ? '' : 'none';
   const open = document.getElementById('toolbar').classList.contains('mob-open');
   document.getElementById('filterToggleBtn').classList.toggle('active', open || n > 0);
 }
@@ -1000,7 +1008,7 @@ function updateFilterBadge() {
 //  RENDER
 // ═══════════════════════════════════════════════
 function renderStats() {
-  // Les chantiers « contrôle fait » ne comptent que si leur section est dépliée
+  // Les chantiers archivés ne comptent que si leur section est dépliée
   const rows = isDoneOpen() ? filtered : mainRows;
   const counts = {};
   rows.forEach(r => { counts[r.statut] = (counts[r.statut]||0)+1; });
@@ -1048,7 +1056,7 @@ const cols = [
 function renderTable(el) {
   const arr = k => !sortKey||k!==sortKey?'':sortDir>0?' ↑':' ↓';
   const open = isDoneOpen();
-  const sep = doneRows.length ? `<tr class="done-sep${open?' open':''}" id="doneSec" onclick="toggleDone()"><td colspan="${cols.length}"><div class="done-h"><span class="chev">▾</span>Contrôles faits <span class="cbadge">${doneRows.length}</span><span class="done-hint">contrôle fait, plans et étiquettes en ordre</span></div></td></tr>` : '';
+  const sep = doneRows.length ? `<tr class="done-sep${open?' open':''}" id="doneSec" onclick="toggleDone()"><td colspan="${cols.length}"><div class="done-h"><span class="chev">▾</span>📦 Chantiers archivés <span class="cbadge">${doneRows.length}</span><span class="done-hint">contrôle fait, plans et étiquettes en ordre</span></div></td></tr>` : '';
   const rowHtml = r => `
     <tr onclick="openDet(${r._row})">
       <td class="cn">${esc(r.chantier)}</td>
@@ -1078,7 +1086,7 @@ function renderTable(el) {
 
 function renderCards(el) {
   const open = isDoneOpen();
-  const sep = doneRows.length ? `<div class="done-sep${open?' open':''}" id="doneSec" onclick="toggleDone()"><div class="done-h"><span class="chev">▾</span>Contrôles faits <span class="cbadge">${doneRows.length}</span><span class="done-hint">contrôle fait, plans et étiquettes en ordre</span></div></div>` : '';
+  const sep = doneRows.length ? `<div class="done-sep${open?' open':''}" id="doneSec" onclick="toggleDone()"><div class="done-h"><span class="chev">▾</span>📦 Chantiers archivés <span class="cbadge">${doneRows.length}</span><span class="done-hint">contrôle fait, plans et étiquettes en ordre</span></div></div>` : '';
   const cardHtml = r => `
     <div class="card" onclick="openDet(${r._row})">
       ${r.facteurs==='OUI !'?'<div class="ext-dot" title="Influences externes (⚠️)"></div>':''}
