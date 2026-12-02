@@ -1239,8 +1239,8 @@ function renderControls(el) {
   html += section('backoffice', backTitle, backRows, 'Aucun chantier terminé en attente de back-office.');
 
   // 4) Chantiers en cours  5) Chantiers à planifier (pour le patron)
-  html += section('encours', '🚧 Chantiers en cours', filtered.filter(r => r.statut === 'En cours').sort(byName), 'Aucun chantier en cours.', 15);
-  html += section('toschedule', '🗓 Chantiers à planifier', filtered.filter(r => r.statut === 'À plannifier').sort(byName), 'Aucun chantier à planifier.', 15);
+  html += section('encours', '🚧 Chantiers en cours', filtered.filter(r => r.statut === 'En cours').sort(byName), 'Aucun chantier en cours.');
+  html += section('toschedule', '🗓 Chantiers à planifier', filtered.filter(r => r.statut === 'À plannifier').sort(byName), 'Aucun chantier à planifier.');
   el.innerHTML = html;
 }
 
