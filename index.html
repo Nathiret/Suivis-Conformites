@@ -376,6 +376,12 @@ tr.done-sep:hover td{background:var(--surf3)}
 .ctl-acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .ctl-act{padding:3px 6px;font-size:11px;white-space:nowrap;font-weight:500;border-radius:var(--r);background:var(--surf2);border:1px solid var(--bord);color:var(--txt);text-decoration:none;font-family:inherit;cursor:pointer;line-height:1.3}
 .ctl-act:hover{border-color:var(--bord2)}
+.doc-grp{margin-bottom:12px}
+.doc-row{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r);margin-top:6px}
+.doc-name{flex:1;min-width:0;font-size:13px;color:var(--txt);word-break:break-word}
+.doc-acts{display:flex;gap:6px;flex-shrink:0}
+.ext-doc{font-size:13px}
+#docsSec{scroll-margin-top:80px}
 .ctl-done{color:var(--ok);border-color:rgba(63,185,80,.35);width:36px;height:30px;padding:0;font-size:16px;font-weight:700}
 </style>
 </head>
@@ -557,8 +563,6 @@ tr.done-sep:hover td{background:var(--surf3)}
           <input class="finput" id="n_temps" placeholder="Ex: 2 jours"></div>
         <div class="fld"><div class="flbl">Contrôle</div>
           <select class="finput" id="n_ctrl"><option value="">—</option><option>À prévoir</option><option>En attente</option><option>Prévu</option><option>Fait</option><option>Non-conforme !</option></select></div>
-        <div class="fld"><div class="flbl">Facteurs externes</div>
-          <select class="finput" id="n_ext"><option>NON</option><option>OUI !</option></select></div>
         <div class="fld"><div class="flbl">Étiquettes</div>
           <select class="finput" id="n_etiq"><option value="">—</option><option>À Faire !</option><option>À Placer !</option><option>À Modifier !</option><option>Faites</option></select></div>
         <div class="fld full"><div class="flbl">Notes</div>
@@ -1166,7 +1170,7 @@ function renderControls(el) {
       const tel = phoneOf(r.contact), q = encodeURIComponent(r.adresse || '');
       acts = `<div class="ctl-acts" onclick="event.stopPropagation()">` +
         (r.adresse ? `<a class="ctl-act" href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">📍 Maps</a><a class="ctl-act" href="https://waze.com/ul?q=${q}&navigate=yes" target="_blank" rel="noopener">🚗 Waze</a>` : '') +
-        (tel ? `<a class="ctl-act" href="tel:${esc(tel.href)}">📞 Appeler</a>` : '') + `</div>`;
+        (tel ? `<a class="ctl-act" href="tel:${esc(tel.href)}">📞 Appeler</a>` : '') + planBtn(r) + `</div>`;
       done = `<button type="button" class="ctl-act ctl-done w-only" title="Contrôle fait" onclick="event.stopPropagation();markDone(${r._row})">✓</button>`;
     }
     const info = withTime ? [r.acces ? `🔑 ${esc(r.acces)}` : '', r.contact ? `👤 ${esc(r.contact)}` : ''].filter(Boolean).join(' · ') : '';
@@ -1276,7 +1280,36 @@ function bCtrl(c)   { return badge(COUL_CTRL, c); }
 function bEtiq(e)   { return badge(COUL_ETIQ, e); }
 function bExt(f) {
   if (!f||f==='NON') return `<span class="ext-non">NON</span>`;
-  return `<span class="ext-oui">OUI!</span>`;
+  if (f === 'OUI !') return `<span class="ext-oui">OUI!</span>`;
+  return `<span class="ext-doc" title="Facteurs d'influences faits (fichier joint)">📄</span>`;
+}
+
+// ── Fichiers des colonnes S (plans) et T (facteurs d'influences) ──
+// Liens envoyés par le script (v3). Une cellule peut contenir plusieurs fichiers.
+function isFileT(r) { const f = String(r.facteurs || '').trim(); return !!f && f !== 'NON' && f !== 'OUI !'; }
+function planLinks(r) { return Array.isArray(r.plans_pdf_liens) ? r.plans_pdf_liens : []; }
+function extLinks(r)  { return Array.isArray(r.facteurs_liens) ? r.facteurs_liens : []; }
+function docGroup(titre, liens, texte) {
+  if (!liens.length && !texte) return '';
+  const rows = liens.length
+    ? liens.map(l => `<div class="doc-row"><span class="doc-name">📄 ${esc(l.nom)}</span><span class="doc-acts">` +
+        `<a class="ctl-act" href="${esc(l.url)}" target="_blank" rel="noopener">Ouvrir</a>` +
+        (l.dl ? `<a class="ctl-act" href="${esc(l.dl)}" target="_blank" rel="noopener" title="Télécharger">⬇️</a>` : '') +
+        `</span></div>`).join('')
+    : `<div class="fval">📄 ${esc(texte)}</div>`;   // pas de lien reçu : nom seul (comme avant)
+  return `<div class="doc-grp"><div class="flbl">${titre}</div>${rows}</div>`;
+}
+// Vue Contrôles : bouton 📐 Plan (1 fichier → ouvert directement ; plusieurs → fiche, rubrique Documents)
+function planBtn(r) {
+  const l = planLinks(r);
+  if (!l.length) return '';
+  if (l.length === 1) return `<a class="ctl-act" href="${esc(l[0].url)}" target="_blank" rel="noopener">📐 Plan</a>`;
+  return `<button type="button" class="ctl-act" onclick="openDocs(${r._row})">📐 Plans (${l.length})</button>`;
+}
+function openDocs(rowNum) {
+  openDet(rowNum);
+  const d = document.getElementById('docsSec');
+  if (d) setTimeout(() => d.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
 }
 
 // ── Vue CARTES : avec émojis ──────────────
@@ -1408,11 +1441,12 @@ function renderDet() {
     <div class="dsec"><div class="dsec-ttl">Contrôle</div><div class="fg2">
       ${f('Contrôle','controle','text',['À prévoir','En attente','Prévu','Fait','Non-conforme !'])}
       ${f('Date contrôle','date_controle','date')} ${f('Heure contrôle','heure_controle','time')}
-      ${f('Facteurs externes','facteurs','text',['NON','OUI !'])}
+      ${isFileT(curRow) ? `<div class="fld"><div class="flbl">Facteurs externes</div><div class="fval">📄 Faits (voir Documents)</div></div>` : f('Facteurs externes','facteurs','text',['NON','OUI !'])}
     </div></div>
-    ${curRow.plans_pdf?`<div class="dsec"><div class="dsec-ttl">Documents</div><div class="fg2">
-      <div class="fld full"><div class="flbl">Plans PDF</div><div class="fval">📄 ${esc(curRow.plans_pdf)}</div></div>
-    </div></div>`:''}
+    ${(curRow.plans_pdf || isFileT(curRow)) ? `<div class="dsec" id="docsSec"><div class="dsec-ttl">Documents</div>
+      ${docGroup('Plans PDF', planLinks(curRow), curRow.plans_pdf)}
+      ${isFileT(curRow) ? docGroup("Facteurs d'influences", extLinks(curRow), curRow.facteurs) : ''}
+    </div>` : ''}
     <div class="dsec"><div class="dsec-ttl">Notes</div><div class="fg2">
       ${f('Note','note','textarea')}
     </div></div>`;
@@ -1425,7 +1459,7 @@ async function markDone(rowNum) {
   if (!confirm(`Marquer le contrôle de « ${r.chantier} » comme fait ?`)) return;
   sync('load', 'Écriture…');
   try {
-    const { _row, ...data } = { ...r, controle: 'Fait' };
+    const { _row, plans_pdf_liens, facteurs_liens, ...data } = { ...r, controle: 'Fait' };
     const res = await apiWrite({ action:'update', row:_row, expect:r.chantier, data });
     const idx = allData.findIndex(x => x._row === _row);
     if (idx >= 0) allData[idx] = { ...r, controle: 'Fait', _row: res.row || _row };
@@ -1461,7 +1495,7 @@ async function saveDet() {
   btn.disabled = true; btn.textContent = '⏳ Enregistrement…';
   sync('load', 'Écriture…');
   try {
-    const { _row, ...data } = curRow;
+    const { _row, plans_pdf_liens, facteurs_liens, ...data } = curRow;
     const res = await apiWrite({ action:'update', row:_row, expect:curOrig, data });
     // Mise à jour locale immédiate, puis resynchro complète en arrière-plan
     const idx = allData.findIndex(r => r._row === _row);
@@ -1507,7 +1541,7 @@ function openAddModal() {
   if (!canWrite()) return;
   document.getElementById('addModal').style.display='flex';
   ['n_chantier','n_adresse','n_contact','n_note','n_debut','n_fin','n_temps'].forEach(id => { document.getElementById(id).value=''; });
-  ['n_acces','n_type','n_statut','n_tech','n_plans','n_ctrl','n_etiq','n_ext'].forEach(id => { document.getElementById(id).selectedIndex=0; });
+  ['n_acces','n_type','n_statut','n_tech','n_plans','n_ctrl','n_etiq'].forEach(id => { document.getElementById(id).selectedIndex=0; });
   // Pré-sélectionne le technicien connecté
   const t = document.getElementById('n_tech');
   const mine = ME && [...t.options].find(o => norm(o.text) === norm(ME.user));
@@ -1537,7 +1571,7 @@ async function addChantier() {
     statut: g('n_statut'), technicien: g('n_tech'), plans: g('n_plans'),
     debut: isoToDmy(g('n_debut')), fin: isoToDmy(g('n_fin')), temps_estime: g('n_temps'),
     temps_restant: '', controle: g('n_ctrl'), date_controle: '', heure_controle: '',
-    note: g('n_note'), etiquettes: g('n_etiq'), facteurs: g('n_ext')||'NON',
+    note: g('n_note'), etiquettes: g('n_etiq'),
   };
 
   try {

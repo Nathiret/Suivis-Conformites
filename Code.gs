@@ -1,14 +1,16 @@
 // ============================================================
 // T.I.S – Suivi Conformités Électriques
-// Google Apps Script – Web App API  (v2 : connexion par technicien)
+// Google Apps Script – Web App API  (v3 : liens des plans PDF et des facteurs d'influences)
 //
 // PREMIÈRE INSTALLATION :
 //   1. Extensions > Apps Script > coller ce code > Enregistrer
-//   2. Dans la barre du haut, choisir la fonction « initialiserAcces »
+//   2. Colonne de gauche « Services » > + > « Google Sheets API » > Ajouter
+//      (nécessaire pour lire les liens des puces de fichier des colonnes S et T)
+//   3. Dans la barre du haut, choisir la fonction « initialiserAcces »
 //      puis cliquer « Exécuter » (autoriser si demandé).
 //      → crée l'onglet « Accès » dans le Google Sheet.
-//   3. Remplir l'onglet « Accès » : un Code et un Rôle par technicien.
-//   4. Déployer > Nouveau déploiement > Application Web
+//   4. Remplir l'onglet « Accès » : un Code et un Rôle par technicien.
+//   5. Déployer > Nouveau déploiement > Application Web
 //      Exécuter : Moi   |   Accès : Tout le monde
 //
 // MISE À JOUR DU CODE (garde la même URL) :
@@ -27,6 +29,7 @@ const LOCK_MINUTES   = 10;   // durée du blocage
 
 const DEFAULT_TECHS  = ['Nathan','Melvyn','Gary','Gabriel','Eddy','Logan','Théo'];
 const WRITE_ACTIONS  = ['add','update','delete'];
+const FACTEURS_CHOIX = ['NON', 'OUI !'];   // seules valeurs que l'app peut écrire en colonne T
 
 // ── Point d'entrée ──────────────────────────────────────────
 // Tout passe par doGet (évite les blocages CORS de doPost).
@@ -206,13 +209,73 @@ function resolveRow(sheet, rowIndex, expect) {
   fail('CONFLICT', 'Ce chantier a été renommé ou supprimé dans le Sheet entre-temps. Actualise l\'app et réessaie.');
 }
 
+// Formule de la colonne T (comme dans le Sheet) : « OUI ! » pour Communs / Tertiaire / Commerce.
+// Apps Script attend la syntaxe anglaise (virgules) ; le Sheet l'affiche avec des points-virgules.
+function formuleFacteurs(row) {
+  const f = 'F' + row;
+  return '=IF(' + f + '="","",IF(OR(' + f + '="Communs",' + f + '="Tertiaire",' + f + '="Commerce"),"OUI !","NON"))';
+}
+
+// ── Liens des fichiers (colonnes S et T) ────────────────────
+// Les fichiers sont insérés comme « puces » Drive : leur lien n'est lisible
+// qu'avec le service avancé « Google Sheets API » (à activer dans Services).
+
+// Identifiant Drive dans un lien (…/d/ID/… ou …?id=ID)
+function driveId(url) {
+  const m = String(url).match(/\/d\/([\w-]{10,})/) || String(url).match(/[?&]id=([\w-]{10,})/);
+  return m ? m[1] : '';
+}
+
+// Une cellule → liste [{ nom, url, dl }] (dl = lien de téléchargement, vide pour un Google Doc)
+function liensCellule(cell) {
+  const texte = (cell && cell.formattedValue) || '';
+  const runs = (cell && cell.chipRuns) || [];
+  const liens = [];
+  runs.forEach((r, k) => {
+    const p = r.chip && r.chip.richLinkProperties;
+    if (!p || !p.uri) return;
+    const debut = r.startIndex || 0;
+    const fin = k + 1 < runs.length ? (runs[k + 1].startIndex || 0) : texte.length;
+    const nom = texte.slice(debut, fin).replace(/[\s\-–—]+$/, '').trim() || 'Fichier';
+    const id = driveId(p.uri);
+    const estFichier = /drive\.google\.com/.test(p.uri) && id;
+    liens.push({
+      nom: nom,
+      url: estFichier ? 'https://drive.google.com/file/d/' + id + '/view' : p.uri,
+      dl:  estFichier ? 'https://drive.google.com/uc?export=download&id=' + id : '',
+    });
+  });
+  return liens;
+}
+
+// Liens des colonnes S et T pour toutes les lignes : { numéroDeLigne: { s: [...], t: [...] } }
+// En cas de problème (service non activé…), renvoie {} : l'app fonctionne sans les liens.
+function lireLiens(lastRow) {
+  const out = {};
+  try {
+    const res = Sheets.Spreadsheets.get(SHEET_ID, {
+      ranges: ["'" + SHEET_NAME + "'!S" + DATA_START_ROW + ':T' + lastRow],
+      fields: 'sheets.data.rowData.values(formattedValue,chipRuns)',
+    });
+    const rows = (res.sheets && res.sheets[0].data && res.sheets[0].data[0].rowData) || [];
+    rows.forEach((row, i) => {
+      const v = (row && row.values) || [];
+      const s = liensCellule(v[0]), t = liensCellule(v[1]);
+      if (s.length || t.length) out[DATA_START_ROW + i] = { s: s, t: t };
+    });
+  } catch (err) {
+    console.warn('Liens des fichiers non lus : ' + err.message);
+  }
+  return out;
+}
+
 // ── Mapping ligne ↔ objet ───────────────────────────────────
 // Colonnes (0-based) : 0=case à cocher, 1=Chantier, 2=Contact, 3=Accès, 4=Adresse,
 // 5=Type, 6=Statut, 7=Technicien, 8=Plans, 9=Début, 10=Fin, 11=Temps estimé,
 // 12=Temps restant, 13=Contrôle, 14=Date ctrl, 15=Heure ctrl, 16=Note,
 // 17=Étiquettes, 18=Plans PDF, 19=Facteurs
 
-function rowToObject(row, disp, rowIndex) {
+function rowToObject(row, disp, rowIndex, liens) {
   const t = i => (row[i] === null || row[i] === undefined ? '' : row[i]).toString().trim();
   return {
     _row:           rowIndex,
@@ -229,6 +292,8 @@ function rowToObject(row, disp, rowIndex) {
     etiquettes:     t(17),
     plans_pdf:      t(18),
     facteurs:       t(19),
+    plans_pdf_liens: (liens && liens.s) || [],
+    facteurs_liens:  (liens && liens.t) || [],
   };
 }
 
@@ -253,10 +318,12 @@ function getAllChantiers() {
   const range = sheet.getRange(DATA_START_ROW, 1, lastRow - DATA_START_ROW + 1, 20);
   const values = range.getValues();
   const disp   = range.getDisplayValues();
+  const liens  = lireLiens(lastRow);
   const chantiers = [];
   values.forEach((row, idx) => {
     if (isLegendRow(row[1])) return;
-    chantiers.push(rowToObject(row, disp[idx], DATA_START_ROW + idx));
+    const r = DATA_START_ROW + idx;
+    chantiers.push(rowToObject(row, disp[idx], r, liens[r]));
   });
   return { data: chantiers, count: chantiers.length, lastSync: new Date().toISOString() };
 }
@@ -275,15 +342,24 @@ function addChantier(data) {
   sheet.insertRowBefore(insertRow);
   sheet.getRange(insertRow, 1).setValue(false);
   sheet.getRange(insertRow, 2, 1, 17).setValues([objectToRowBtoR(data)]);
-  sheet.getRange(insertRow, 20).setValue(data.facteurs || 'NON');
+  // Colonne T : la formule calcule « OUI ! » / « NON » selon le Type (colonne F)
+  sheet.getRange(insertRow, 20).setFormula(formuleFacteurs(insertRow));
   return { success: true, row: insertRow, message: 'Chantier ajouté' };
 }
 
 function updateChantier(rowIndex, expect, data) {
   const sheet = getSheet();
   const row = resolveRow(sheet, rowIndex, expect);
+  // Colonne T lue AVANT d'écrire B→R (la formule se recalcule si le Type change)
+  const ancienT = sheet.getRange(row, 20).getDisplayValue().toString().trim();
   sheet.getRange(row, 2, 1, 17).setValues([objectToRowBtoR(data)]);
-  sheet.getRange(row, 20).setValue(data.facteurs || 'NON');
+  // Colonne T réécrite SEULEMENT si on a vraiment choisi une autre valeur NON / OUI !
+  // → une puce de fichier (lien) ou une formule ne sont jamais écrasées par erreur.
+  const nouveauT = (data.facteurs || '').toString().trim();
+  const tModifiable = ancienT === '' || FACTEURS_CHOIX.indexOf(ancienT) >= 0;
+  if (tModifiable && FACTEURS_CHOIX.indexOf(nouveauT) >= 0 && nouveauT !== ancienT) {
+    sheet.getRange(row, 20).setValue(nouveauT);
+  }
   return { success: true, row: row, message: 'Chantier mis à jour' };
 }
 
