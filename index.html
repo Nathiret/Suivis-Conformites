@@ -1092,7 +1092,7 @@ function renderCards(el) {
   const cardHtml = r => `
     <div class="card" onclick="openDet(${r._row})">
       ${r.facteurs==='OUI !'?'<div class="ext-dot" title="Influences externes (⚠️)"></div>':''}
-      <div class="card-top"><div class="card-name">${esc(r.chantier)}</div>${bStatut(r.statut)}</div>
+      <div class="card-top"><div class="card-name">${esc(r.chantier)}</div>${bStatutCard(r.statut)}</div>
       ${r.adresse?`<div class="card-addr">📍 ${esc(r.adresse)}</div>`:''}
       ${(r.type||r.technicien)?`<div class="card-meta" style="margin-bottom:5px">
         ${r.type?`<span class="badge b-def">${esc(r.type)}</span>`:''}
@@ -1159,7 +1159,7 @@ function renderControls(el) {
         ${withTime ? '' : `<div class="ctl-badges">${bCtrlCard(r.controle)}${bPlanCard(r.plans)}${bEtiqCard(r.etiquettes)}</div>`}
         ${acts}
       </div>
-      <div class="ctl-side">${done}${bStatut(r.statut)}${r.technicien?`<span class="tech-tag">${esc(r.technicien)}</span>`:''}</div>
+      <div class="ctl-side">${done}${bStatutCard(r.statut)}${r.technicien?`<span class="tech-tag">${esc(r.technicien)}</span>`:''}</div>
     </div>`;
   };
 
@@ -1193,9 +1193,9 @@ function renderControls(el) {
     return h + '</div></div>';
   };
 
-  // 2) Contrôles à planifier : « À prévoir » dont les plans sont prêts, et les « Non-conforme » (à recontrôler)
+  // 2) Contrôles à planifier (chantiers Terminés uniquement) : « À prévoir » dont les plans sont prêts, et les « Non-conforme » (à recontrôler)
   const toBook = filtered
-    .filter(r => !(dateNum(r.date_controle) >= today) && ((r.controle === 'À prévoir' && plansReady(r)) || String(r.controle).startsWith('Non-conforme')))
+    .filter(r => r.statut === 'Terminé' && !(dateNum(r.date_controle) >= today) && ((r.controle === 'À prévoir' && plansReady(r)) || String(r.controle).startsWith('Non-conforme')))
     .sort(byName);
   html += section('tobook', '📝 Contrôles à planifier', toBook, 'Aucun contrôle à planifier.');
 
@@ -1247,6 +1247,7 @@ function bExt(f) {
 function bPlanCard(p) { return badge(COUL_PLANS, p, '📐'); }
 function bCtrlCard(c) { return badge(COUL_CTRL, c, '🔍'); }
 function bEtiqCard(e) { return badge(COUL_ETIQ, e, '🏷️'); }
+function bStatutCard(s) { return badge(COUL_STATUT, s, '🏗️'); }
 
 // ═══════════════════════════════════════════════
 //  DETAIL PANEL
