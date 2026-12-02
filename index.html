@@ -196,6 +196,11 @@ tr:hover td{background:var(--surf2);color:var(--txt);cursor:pointer}
 .ctl-time{font-family:monospace;font-size:13px;color:var(--info);width:44px;flex-shrink:0}
 .ctl-time.none{color:var(--txt3)}
 .ctl-main{flex:1;min-width:0}
+.od-btn{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;border:1px solid rgba(248,81,73,.45);background:rgba(248,81,73,.12);color:#ff7b72;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:0;text-transform:none}
+.od-btn:hover,.od-btn.on{background:rgba(248,81,73,.25)}
+.od-box{border:1px dashed rgba(248,81,73,.45);border-radius:var(--r2);padding:2px 10px 10px;margin-bottom:14px;background:rgba(248,81,73,.04)}
+.od-h{font-size:12px;color:#ff7b72;margin:8px 0 0}
+.ctl-day.od-day{color:#ff7b72;margin-top:10px}
 .ctl-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .ctl-sub{font-size:11px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--txt3)}
 .ctl-name{font-weight:500;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -580,7 +585,8 @@ let curRow = null;
 let curOrig = '';         // nom du chantier tel qu'il était à l'ouverture (vérifié par le script)
 let editing = false;
 let mineOnly = false;
-let showDone = false;      // section « Chantiers archivés » dépliée
+let showDone = false;
+let showOverdue = false;   // vue Contrôles : contrôles « Prévu » à date dépassée affichés      // section « Chantiers archivés » dépliée
 let mainRows = [];         // chantiers affichés dans la liste principale
 let doneRows = [];         // chantiers dont le contrôle est fait (section repliable)
 let loading = false;
@@ -1125,6 +1131,13 @@ function toggleSec(id) {
   if (sec) sec.classList.toggle('collapsed', list.includes(id));
 }
 
+// Bouton ⏰❗ : affiche / masque les contrôles passés à confirmer (déplie la section si elle était repliée)
+function toggleOverdue() {
+  showOverdue = !showOverdue;
+  if (showOverdue && ctlCollapsed().includes('upcoming')) lsSet('tis_ctl_collapsed', JSON.stringify(ctlCollapsed().filter(x => x !== 'upcoming')));
+  render();
+}
+
 function renderControls(el) {
   const today = dateNum(dmy(new Date()));
   const tomorrow = dateNum(dmy(new Date(Date.now() + 86400000)));
@@ -1132,6 +1145,10 @@ function renderControls(el) {
   const upcoming = filtered
     .filter(r => (dateNum(r.date_controle) >= today && r.controle !== 'Fait') || (isPrevu(r) && !dateNum(r.date_controle)))
     .sort((a,b) => ((dateNum(a.date_controle) || 99999999) - (dateNum(b.date_controle) || 99999999)) || (a.heure_controle||'99').localeCompare(b.heure_controle||'99') || a.chantier.localeCompare(b.chantier,'fr'));
+  // Contrôles « Prévu » dont la date est passée mais pas encore marqués « Fait »
+  const overdue = filtered
+    .filter(r => isPrevu(r) && dateNum(r.date_controle) && dateNum(r.date_controle) < today)
+    .sort((a,b) => (dateNum(a.date_controle) - dateNum(b.date_controle)) || (a.heure_controle||'99').localeCompare(b.heure_controle||'99') || a.chantier.localeCompare(b.chantier,'fr'));
   const toPlan = filtered
     .filter(r => (r.controle === 'À prévoir' || r.controle === 'En attente') && !(dateNum(r.date_controle) >= today))
     .sort((a,b) => (STATUT_ORDER.indexOf(a.statut) - STATUT_ORDER.indexOf(b.statut)) || a.chantier.localeCompare(b.chantier,'fr'));
@@ -1163,7 +1180,19 @@ function renderControls(el) {
     </div>`;
   };
 
-  let html = secOpen('upcoming', '📅 Contrôles planifiés à venir', upcoming.length);
+  const odBtn = overdue.length ? ` <button type="button" class="od-btn${showOverdue ? ' on' : ''}" onclick="event.stopPropagation();toggleOverdue()" title="${showOverdue ? 'Masquer' : 'Afficher'} les contrôles passés à confirmer">⏰❗ ${overdue.length}</button>` : '';
+  let html = secOpen('upcoming', '📅 Contrôles planifiés à venir' + odBtn, upcoming.length);
+  if (showOverdue && overdue.length) {
+    html += `<div class="od-box"><div class="od-h">⏰❗ Contrôles passés à confirmer : date dépassée, pas encore marqués « Fait »</div>`;
+    let d = null, o = false;
+    overdue.forEach(r => {
+      const n = dateNum(r.date_controle);
+      if (n !== d) { if (o) html += '</div>'; d = n; html += `<div class="ctl-day od-day">${longDate(r.date_controle)}</div><div class="ctl-list">`; o = true; }
+      html += item(r, true);
+    });
+    if (o) html += '</div>';
+    html += '</div>';
+  }
   if (!upcoming.length) {
     html += `<div class="ctl-list"><div class="ctl-empty">Aucun contrôle daté à venir${activeFilterCount()||mineOnly ? ' avec les filtres actuels' : ''}.</div></div>`;
   } else {
@@ -1201,9 +1230,12 @@ function renderControls(el) {
 
   // 3) Chantiers terminés dont il reste du back-office : contrôle à planifier dès que c'est fini
   // (un chantier n'apparaît jamais dans les deux sections : « À prévoir » + plans prêts → section 2 ; plans pas prêts → ici)
-  const backRows = toPlan.filter(r => r.statut === 'Terminé' && !(r.controle === 'À prévoir' && plansReady(r)));
+  // (+ chantiers Terminés sans valeur dans la colonne Contrôle, pour qu'ils ne soient jamais invisibles)
+  const backRows = [...toPlan, ...filtered.filter(r => !String(r.controle||'').trim())]
+    .filter(r => r.statut === 'Terminé' && !(r.controle === 'À prévoir' && plansReady(r)))
+    .sort((a,b) => a.chantier.localeCompare(b.chantier,'fr'));
   const nPrev = backRows.filter(r => r.controle === 'À prévoir').length;
-  const backTitle = '🧾 Chantiers terminés : back-office à finir' + (nPrev ? ` <span class="ctl-sub">dont ${nPrev} contrôle${nPrev > 1 ? 's' : ''} à prévoir</span>` : '');
+  const backTitle = '🧾 Chantiers terminés : en attente / back-office' + (nPrev ? ` <span class="ctl-sub">dont ${nPrev} contrôle${nPrev > 1 ? 's' : ''} à prévoir</span>` : '');
   html += section('backoffice', backTitle, backRows, 'Aucun chantier terminé en attente de back-office.');
 
   // 4) Chantiers en cours  5) Chantiers à planifier (pour le patron)
