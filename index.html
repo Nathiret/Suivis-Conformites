@@ -196,6 +196,8 @@ tr:hover td{background:var(--surf2);color:var(--txt);cursor:pointer}
 .ctl-time{font-family:monospace;font-size:13px;color:var(--info);width:44px;flex-shrink:0}
 .ctl-time.none{color:var(--txt3)}
 .ctl-main{flex:1;min-width:0}
+.ctl-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.ctl-sub{font-size:11px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--txt3)}
 .ctl-name{font-weight:500;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ctl-addr{font-size:12px;color:var(--txt3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ctl-side{display:flex;gap:6px;align-items:center;flex-shrink:0}
@@ -1134,6 +1136,9 @@ function renderControls(el) {
     .filter(r => (r.controle === 'À prévoir' || r.controle === 'En attente') && !(dateNum(r.date_controle) >= today))
     .sort((a,b) => (STATUT_ORDER.indexOf(a.statut) - STATUT_ORDER.indexOf(b.statut)) || a.chantier.localeCompare(b.chantier,'fr'));
 
+  // Plans prêts (« Fait », « À Imprimer » ou pas de plans) : le contrôle peut être planifié
+  const plansReady = r => { const p = norm(r.plans); return !p || p === 'fait' || p === 'a imprimer'; };
+
   const item = (r, withTime) => {
     let acts = '', done = '';
     if (withTime) {
@@ -1151,9 +1156,10 @@ function renderControls(el) {
         <div class="ctl-name">${esc(r.chantier)}</div>
         <div class="ctl-addr">📍 ${esc(r.adresse) || '—'}</div>
         ${info ? `<div class="ctl-info">${info}</div>` : ''}
+        ${withTime ? '' : `<div class="ctl-badges">${bCtrlCard(r.controle)}${bPlanCard(r.plans)}${bEtiqCard(r.etiquettes)}</div>`}
         ${acts}
       </div>
-      <div class="ctl-side">${done}${withTime ? '' : bCtrl(r.controle)}${bStatut(r.statut)}${r.technicien?`<span class="tech-tag">${esc(r.technicien)}</span>`:''}</div>
+      <div class="ctl-side">${done}${bStatut(r.statut)}${r.technicien?`<span class="tech-tag">${esc(r.technicien)}</span>`:''}</div>
     </div>`;
   };
 
@@ -1187,14 +1193,18 @@ function renderControls(el) {
     return h + '</div></div>';
   };
 
-  // 2) Contrôles à planifier : tous les « À prévoir » et les « Non-conforme » (à recontrôler)
+  // 2) Contrôles à planifier : « À prévoir » dont les plans sont prêts, et les « Non-conforme » (à recontrôler)
   const toBook = filtered
-    .filter(r => !(dateNum(r.date_controle) >= today) && (r.controle === 'À prévoir' || String(r.controle).startsWith('Non-conforme')))
+    .filter(r => !(dateNum(r.date_controle) >= today) && ((r.controle === 'À prévoir' && plansReady(r)) || String(r.controle).startsWith('Non-conforme')))
     .sort(byName);
   html += section('tobook', '📝 Contrôles à planifier', toBook, 'Aucun contrôle à planifier.');
 
   // 3) Chantiers terminés dont il reste du back-office : contrôle à planifier dès que c'est fini
-  html += section('backoffice', '🧾 Chantiers terminés : back-office à finir', toPlan.filter(r => r.statut === 'Terminé'), 'Aucun chantier terminé en attente de back-office.');
+  // (un chantier n'apparaît jamais dans les deux sections : « À prévoir » + plans prêts → section 2 ; plans pas prêts → ici)
+  const backRows = toPlan.filter(r => r.statut === 'Terminé' && !(r.controle === 'À prévoir' && plansReady(r)));
+  const nPrev = backRows.filter(r => r.controle === 'À prévoir').length;
+  const backTitle = '🧾 Chantiers terminés : back-office à finir' + (nPrev ? ` <span class="ctl-sub">dont ${nPrev} contrôle${nPrev > 1 ? 's' : ''} à prévoir</span>` : '');
+  html += section('backoffice', backTitle, backRows, 'Aucun chantier terminé en attente de back-office.');
 
   // 4) Chantiers en cours  5) Chantiers à planifier (pour le patron)
   html += section('encours', '🚧 Chantiers en cours', filtered.filter(r => r.statut === 'En cours').sort(byName), 'Aucun chantier en cours.', 15);
