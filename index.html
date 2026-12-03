@@ -1612,6 +1612,7 @@ function notifInit() {
         serviceWorkerPath: base.slice(1) + 'OneSignalSDKWorker.js',
         serviceWorkerParam: { scope: base },
         notifyButton: { enable: false },
+        welcomeNotification: { disable: true },   // pas de « Thanks for subscribing! » de OneSignal
       });
       OS = OneSignal; osFailed = false;
       OS.User.PushSubscription.addEventListener('change', notifRefresh);
