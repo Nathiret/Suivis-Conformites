@@ -395,6 +395,42 @@ tr.done-sep:hover td{background:var(--surf3)}
 .ext-doc{font-size:13px}
 #docsSec{scroll-margin-top:80px}
 .ctl-done{color:var(--ok);border-color:rgba(63,185,80,.35);width:36px;height:30px;padding:0;font-size:16px;font-weight:700}
+/* ─── MES TÂCHES (étape 3) ─── */
+.tk-btn{position:relative;display:flex;align-items:center;gap:5px;background:#214486;border:1px solid #3a67c4;color:#fff;border-radius:var(--r);padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;line-height:1.5;transition:all .15s}
+.tk-btn:hover{background:#2a56a8}
+.tk-btn.on{background:var(--accent);border-color:#93b4ff;box-shadow:0 0 0 2px var(--acc-glow)}
+.tk-ico{font-size:13px;line-height:1}
+.tk-pin{position:absolute;top:-8px;right:-8px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--err);color:#fff;font-size:10px;font-weight:700;line-height:14px;text-align:center;border:2px solid var(--surf)}
+.vt-grp{display:flex;align-items:center;gap:8px;margin-left:auto}
+.vt-grp .vt{margin-left:0}
+.toolbar .stats{flex:1 1 220px;min-width:0}   /* les pastilles de statut passent à la ligne plutôt que les boutons de vue */
+body.v-taches .toolbar .fg,body.v-taches .toolbar .chip-mine,body.v-taches #btnDone,body.v-taches #btnClear,body.v-taches .toolbar .stats,body.v-taches #filterToggleBtn,body.v-taches .mob-bar .chip-mine{display:none!important}
+body.v-taches .search-wrap{visibility:hidden}
+.tk-page{max-width:900px}
+.tk-title{font-size:17px;font-weight:700;color:var(--txt);margin-bottom:2px}
+.tk-sub{font-size:12px;color:var(--txt3);margin-bottom:18px}
+.tk-part{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;margin:4px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--bord);display:flex;align-items:center;gap:8px}
+.tk-part.faire{color:#ff7b72;border-color:rgba(248,81,73,.35)}
+.tk-part.info{color:var(--info);border-color:rgba(88,166,255,.3);margin-top:10px}
+.tk-part .cbadge{font-size:12px}
+.tk-part.faire .cbadge{background:var(--err);color:#fff}
+.tk-ok{background:rgba(63,185,80,.08);border:1px solid rgba(63,185,80,.3);color:var(--ok);border-radius:var(--r2);padding:16px 14px;font-size:14px;font-weight:600;margin-bottom:26px}
+.tk-when{width:64px;flex-shrink:0;display:flex;flex-direction:column;line-height:1.3}
+.tk-when b{font-size:12px;font-weight:600;color:var(--txt)}
+.tk-when span{font-family:monospace;font-size:13px;color:var(--info)}
+.tk-when span.none{font-family:inherit;font-size:10px;color:var(--txt3)}
+.tk-when.today b{color:var(--info)}
+@media(max-width:680px){
+  body.v-taches .search-wrap{display:none}
+  .tk-btn{padding:6px 10px}
+  .tk-btn .lbl{display:none}
+  .tk-title{font-size:16px}
+}
+@media(max-width:680px),(orientation:landscape) and (max-height:500px){
+  .toolbar .vt-grp{display:none}
+  .toolbar .stats{flex:0 0 100%}
+  .mob-bar .tk-btn{margin-left:2px}
+}
 </style>
 </head>
 <body>
@@ -474,6 +510,7 @@ tr.done-sep:hover td{background:var(--surf3)}
       <button data-view="cards" onclick="setView('cards')" title="Fiches"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="10" height="10" rx="2"/><rect x="13" y="1" width="10" height="10" rx="2"/><rect x="1" y="13" width="10" height="10" rx="2"/><rect x="13" y="13" width="10" height="10" rx="2"/></svg><span class="lbl">Fiches</span></button>
       <button data-view="ctrl" onclick="setView('ctrl')" title="Contrôles à venir"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span class="lbl">Contrôles</span></button>
     </div>
+    <button class="tk-btn" data-view="taches" onclick="setView('taches')" title="Mes tâches"><span class="tk-ico">📋</span><span class="lbl">Tâches</span><span class="tk-pin" style="display:none">0</span></button>
   </div>
 
   <!-- TOOLBAR -->
@@ -509,10 +546,13 @@ tr.done-sep:hover td{background:var(--surf3)}
     <button class="chip chip-done" id="btnDone" onclick="toggleDone(true)" title="Afficher les chantiers archivés (contrôle fait, plans et étiquettes en ordre)">📦 Chantiers archivés <span class="cbadge" id="doneCount">0</span></button>
     <button class="btn btn-secondary btn-sm" id="btnClear" onclick="clearFilters()" title="Remettre tous les filtres à zéro" style="display:none">✕ Réinitialiser</button>
     <div class="stats" id="stats"></div>
+    <div class="vt-grp">
     <div class="vt">
       <button data-view="table" onclick="setView('table')"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Tableau</button>
       <button data-view="cards" onclick="setView('cards')"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="10" height="10" rx="2"/><rect x="13" y="1" width="10" height="10" rx="2"/><rect x="1" y="13" width="10" height="10" rx="2"/><rect x="13" y="13" width="10" height="10" rx="2"/></svg>Fiches</button>
       <button data-view="ctrl" onclick="setView('ctrl')"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Contrôles</button>
+    </div>
+    <button class="tk-btn" data-view="taches" onclick="setView('taches')" title="Mes tâches"><span class="tk-ico">📋</span><span class="lbl">Tâches</span><span class="tk-pin" style="display:none">0</span></button>
     </div>
   </div>
 
@@ -632,13 +672,15 @@ let doneRows = [];         // chantiers dont le contrôle est fait (section repl
 let loading = false;
 let loaded = false;
 let lastSync = 0;
+let TACHES = null;         // rubriques de « Mes tâches » de la personne (envoyées par Code.gs v6), null = profil par défaut
+let pendingPage = null;    // vue demandée par une notification (?page=…), ouverte après la connexion
 
 const STATUT_ORDER = ['En cours','Plannifié','À plannifier','Attente acompte','Terminé'];
 const TYPE_CATEGORIES = ['Appartement','Maison','Communs','Commerce','Tertiaire','Borne de Recharge'];
 const DATE_KEYS = ['debut','fin','date_controle'];
 const MAX_URL = 7500;     // au-delà, Google refuse la requête
 
-const LS = { url:'tis_api_url', token:'tis_token', me:'tis_me', cache:'tis_cache', mine:'tis_mine', lastUser:'tis_last_user', view:'tis_view' };
+const LS = { url:'tis_api_url', token:'tis_token', me:'tis_me', cache:'tis_cache', mine:'tis_mine', lastUser:'tis_last_user', view:'tis_view', taches:'tis_taches' };
 function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
 function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
 function lsDel(k){ try { localStorage.removeItem(k); } catch(e){} }
@@ -661,6 +703,8 @@ function init() {
   try { ME = JSON.parse(lsGet(LS.me) || 'null'); } catch(e) { ME = null; }
   mineOnly = lsGet(LS.mine) === '1';
   view     = lsGet(LS.view) || (window.innerWidth < 640 ? 'cards' : 'table');
+  if (!VUES.includes(view)) view = 'table';
+  lirePageUrl();
 
   document.getElementById('searchInput').addEventListener('input', debounce(filter, 200));
   document.getElementById('loginCode').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
@@ -683,6 +727,7 @@ function init() {
   notifInit();
 
   if (API_URL && TOKEN && ME) {
+    loadTaches();
     applyMe(ME);
     showApp();
     renderFromCache();
@@ -744,6 +789,7 @@ async function doLogin() {
     lsSet(LS.url, url);
     TOKEN = res.token; lsSet(LS.token, TOKEN);
     lsSet(LS.lastUser, user);
+    loadTaches();
     applyMe(res.me);
     showApp();
     renderFromCache();
@@ -760,6 +806,7 @@ function showApp() {
   document.getElementById('app').style.display = 'flex';
   document.body.classList.remove('setup-mode');
   updateMineChips();
+  if (pendingPage) { view = pendingPage; pendingPage = null; }
   setView(view);
 }
 
@@ -796,8 +843,8 @@ function askLogout() {
 function logout(msg) {
   notifLogout();
   TOKEN = '';
-  lsDel(LS.token); lsDel(LS.me); lsDel(LS.cache);
-  ME = null; allData = []; filtered = []; loaded = false;
+  lsDel(LS.token); lsDel(LS.me); lsDel(LS.cache); lsDel(LS.taches);
+  ME = null; allData = []; filtered = []; loaded = false; TACHES = null;
   document.body.classList.remove('ro');
   closeDet(); closeAdd(); closeCompte();
   notifRefresh();
@@ -863,6 +910,7 @@ async function loadData() {
     const res = await apiGet({ action: 'getAll' });
     if (res.error) throw new Error(res.error);
     applyMe(res.me);
+    if ('taches' in res) setTaches(res.taches);
     setData(res.data || []);
     saveCache(res.data || []);
     lastSync = Date.now();
@@ -992,6 +1040,7 @@ function filter() {
   doneRows = filtered.filter(isDone);
   renderStats();
   updateDoneBtn();
+  updateTkPin();
   render();
   updateFilterBadge();
 }
@@ -1087,10 +1136,15 @@ function renderStats() {
 }
 
 function setView(v) {
+  if (!VUES.includes(v)) v = 'table';
   view = v;
   lsSet(LS.view, v);
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  // Mes tâches : les filtres, la recherche et « Mes chantiers » n'ont pas d'effet → masqués
+  document.body.classList.toggle('v-taches', v === 'taches');
+  if (v === 'taches') document.getElementById('toolbar').classList.remove('mob-open');
   render();
+  document.getElementById('mainContent').scrollTop = 0;
 }
 
 function render() {
@@ -1099,6 +1153,7 @@ function render() {
     el.innerHTML = '<div class="loading"><div class="spin"></div>Chargement…</div>';
     return;
   }
+  if (view === 'taches') { renderTaches(el); return; }   // ignore les filtres
   if (filtered.length === 0) {
     el.innerHTML = allData.length
       ? `<div class="empty"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><h3>Aucun résultat</h3><p>${mineOnly ? 'Le filtre « Mes chantiers » est actif. ' : ''}Essaie d'ajuster les filtres.</p><button class="btn btn-secondary" onclick="${mineOnly ? 'toggleMine()' : 'clearFilters()'}" style="margin-top:12px">${mineOnly ? 'Voir tous les chantiers' : 'Réinitialiser'}</button></div>`
@@ -1306,6 +1361,186 @@ function sortBy(k) {
     else { sortKey = null; sortDir = 1; } // 3e clic = ordre du Sheet
   } else { sortKey = k; sortDir = 1; }
   filter();
+}
+
+// ═══════════════════════════════════════════════
+//  MES TÂCHES (étape 3, section 12.6)
+// ═══════════════════════════════════════════════
+// Mêmes rubriques et mêmes règles que Code.gs (RUBRIQUES, définitions 12.5, tachesDe) : les garder identiques.
+const VUES = ['table', 'cards', 'ctrl', 'taches'];
+const RUBRIQUES_T = [
+  { code: 'T_CTRL_A_PLANIFIER', info: false, lib: '📝 Contrôles à planifier',                    tous: true  },
+  { code: 'T_PLANS_TOUS',       info: false, lib: '📐 Plans à faire',                            tous: true  },
+  { code: 'T_PLANS_MIENS',      info: false, lib: '📐 Mes plans à faire',                        tous: false },
+  { code: 'T_PLANS_IMPRIMER',   info: false, lib: '🖨️ Plans à imprimer',                         tous: true  },
+  { code: 'T_ETIQUETTES',       info: false, lib: '🏷️ Étiquettes à faire / placer / modifier',   tous: true  },
+  { code: 'T_A_PLANNIFIER',     info: false, lib: '🗓 Chantiers à planifier',                     tous: true  },
+  { code: 'T_ACOMPTE',          info: false, lib: '💶 Chantiers en attente d\'acompte',           tous: true  },
+  { code: 'T_EN_COURS',         info: false, lib: '🚧 Mes chantiers en cours',                    tous: false },
+  { code: 'T_CTRL_TOUS',        info: true,  lib: '📅 Prochains contrôles',                       tous: true  },
+  { code: 'T_CTRL_MIENS',       info: true,  lib: '📅 Mes prochains contrôles',                   tous: false },
+];
+// Profils par défaut (= PROFILS_DEFAUT de Code.gs) : utilisés seulement si le script ne renvoie pas les rubriques
+const PROFILS_T = {
+  nathan:  ['T_CTRL_A_PLANIFIER', 'T_PLANS_TOUS', 'T_PLANS_IMPRIMER', 'T_ETIQUETTES', 'T_A_PLANNIFIER', 'T_ACOMPTE', 'T_EN_COURS', 'T_CTRL_TOUS'],
+  david:   ['T_CTRL_A_PLANIFIER', 'T_A_PLANNIFIER', 'T_ACOMPTE', 'T_PLANS_IMPRIMER', 'T_ETIQUETTES', 'T_CTRL_TOUS'],
+  gabriel: ['T_A_PLANNIFIER', 'T_PLANS_MIENS', 'T_EN_COURS', 'T_CTRL_TOUS'],
+};
+const PROFIL_TECH_T = ['T_PLANS_MIENS', 'T_EN_COURS', 'T_CTRL_MIENS'];
+
+// Rubriques reçues du script, gardées pour l'ouverture instantanée (copie locale)
+function setTaches(T) {
+  TACHES = (T && typeof T === 'object') ? T : null;
+  if (TACHES) lsSet(LS.taches, JSON.stringify({ user: ME && ME.user, T: TACHES }));
+  else lsDel(LS.taches);
+  updateTkPin();
+}
+function loadTaches() {
+  TACHES = null;
+  try {
+    const c = JSON.parse(lsGet(LS.taches) || 'null');
+    if (c && c.T && ME && c.user === ME.user) TACHES = c.T;
+  } catch(e) {}
+}
+function rubriquesMoi() {
+  if (TACHES) return TACHES;
+  const T = {};
+  (PROFILS_T[notifId()] || PROFIL_TECH_T).forEach(c => { T[c] = true; });
+  return T;
+}
+
+// Définitions 12.5 (mêmes noms que dans Code.gs, préfixe t)
+function tTermine(r)      { return norm(r.statut) === 'termine'; }
+function tCtrlPrevu(r)    { return ['prevu', 'planifie'].includes(norm(r.controle)); }
+function tCtrlAVenir(r, auj) { const d = dateNum(r.date_controle); return tCtrlPrevu(r) && !!d && d >= auj; }
+function tPlansPrets(r)   { const p = norm(r.plans); return !p || p === 'fait' || p === 'a imprimer'; }
+function tCtrlAPlanifier(r, auj) {
+  const k = norm(r.controle), d = dateNum(r.date_controle);
+  return tTermine(r) && !(d && d >= auj) && ((k === 'a prevoir' && tPlansPrets(r)) || k.indexOf('non-conforme') === 0);
+}
+function tPlanAFaire(r)   { return norm(r.plans) === 'a faire' && (norm(r.statut) === 'en cours' || tTermine(r)); }
+function tInflExt(r)      { return norm(r.facteurs).replace(/\s/g, '') === 'oui!'; }
+function tPlanAImprimer(r){ return norm(r.plans) === 'a imprimer' && tTermine(r); }
+function tEtiqATraiter(r) { return tTermine(r) && ['afaire', 'aplacer', 'amodifier'].includes(norm(r.etiquettes).replace(/[\s!]/g, '')); }
+function tAPlannifier(r)  { return ['aplannifier', 'aplanifier'].includes(norm(r.statut).replace(/\s/g, '')); }
+function tAcompte(r)      { return norm(r.statut) === 'attente acompte'; }
+function tAMoi(r, id)     { return norm(String(r.technicien || '').split('(')[0]) === id; }   // « Multi », vide, Eddy, Logan → personne
+
+// Rubriques de la personne connectée : [{ code, info, lib, tous, liste }] (= tachesDe de Code.gs)
+function mesTaches() {
+  const T = rubriquesMoi(), id = notifId(), auj = dateNum(dmy(new Date()));
+  const regles = {
+    T_CTRL_A_PLANIFIER: r => tCtrlAPlanifier(r, auj),
+    T_PLANS_TOUS:       tPlanAFaire,
+    T_PLANS_MIENS:      r => tPlanAFaire(r) && tAMoi(r, id),
+    T_PLANS_IMPRIMER:   tPlanAImprimer,
+    T_ETIQUETTES:       tEtiqATraiter,
+    T_A_PLANNIFIER:     tAPlannifier,
+    T_ACOMPTE:          tAcompte,
+    T_EN_COURS:         r => norm(r.statut) === 'en cours' && tAMoi(r, id),
+    T_CTRL_TOUS:        r => tCtrlAVenir(r, auj),
+    T_CTRL_MIENS:       r => tCtrlAVenir(r, auj) && tAMoi(r, id),
+  };
+  const parDate = (a, b) => ((dateNum(a.date_controle) || 99999999) - (dateNum(b.date_controle) || 99999999)) ||
+    (a.heure_controle || '99').localeCompare(b.heure_controle || '99') || a.chantier.localeCompare(b.chantier, 'fr');
+  return RUBRIQUES_T.filter(x => T[x.code] &&
+      !(x.code === 'T_PLANS_MIENS' && T.T_PLANS_TOUS) && !(x.code === 'T_CTRL_MIENS' && T.T_CTRL_TOUS))
+    .map(x => {
+      const liste = allData.filter(regles[x.code]);
+      if (x.info) liste.sort(parDate);
+      return { ...x, liste };
+    });
+}
+function nbAFaire(rubs) { return rubs.filter(x => !x.info).reduce((n, x) => n + x.liste.length, 0); }
+
+// Pastille rouge du bouton 📋 : nombre de lignes « À faire »
+function updateTkPin() {
+  const n = (loaded && ME) ? nbAFaire(mesTaches()) : 0;
+  document.querySelectorAll('.tk-pin').forEach(p => {
+    p.textContent = n > 99 ? '99+' : n;
+    p.style.display = n ? '' : 'none';
+  });
+  document.querySelectorAll('.tk-btn').forEach(b => { b.title = 'Mes tâches' + (n ? ` : ${n} à faire` : ''); });
+}
+
+function jourCourt(s) {
+  const n = dateNum(s);
+  if (!n) return '';
+  const auj = dateNum(dmy(new Date())), dem = dateNum(dmy(new Date(Date.now() + 86400000)));
+  if (n === auj) return "Aujourd'hui";
+  if (n === dem) return 'Demain';
+  const d = new Date(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100);
+  return ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'][d.getDay()] + ' ' + s.slice(0, 5);
+}
+
+function tacheItem(r, x) {
+  const ext = tInflExt(r) ? `<span class="badge b-rouge">⚠️ + influences externes à faire</span>` : '';
+  const c = x.code;
+  let badges = '';
+  if (c === 'T_CTRL_A_PLANIFIER')    badges = bCtrlCard(r.controle) + bPlanCard(r.plans) + ext;
+  else if (c.startsWith('T_PLANS_')) badges = bPlanCard(r.plans) + (c === 'T_PLANS_IMPRIMER' ? '' : ext);
+  else if (c === 'T_ETIQUETTES')     badges = bEtiqCard(r.etiquettes);
+  else if (c === 'T_EN_COURS')       badges = bPlanCard(r.plans) + ext;
+  else if (!x.info && r.type)        badges = `<span class="badge b-def">${esc(r.type)}</span>`;
+  const auj = dateNum(dmy(new Date()));
+  const when = x.info ? `<div class="tk-when${dateNum(r.date_controle) === auj ? ' today' : ''}"><b>${esc(jourCourt(r.date_controle))}</b>` +
+    (r.heure_controle ? `<span>${esc(r.heure_controle.slice(0, 5))}</span>` : `<span class="none">heure à confirmer</span>`) + `</div>` : '';
+  const tech = (x.tous && r.technicien) ? `<span class="tech-tag">${esc(r.technicien)}</span>` : '';
+  return `
+    <div class="ctl-item" onclick="openDet(${r._row})">
+      ${when}
+      <div class="ctl-main">
+        <div class="ctl-name">${esc(r.chantier)}</div>
+        <div class="ctl-addr">📍 ${esc(r.adresse) || '—'}</div>
+        ${badges ? `<div class="ctl-badges">${badges}</div>` : ''}
+      </div>
+      <div class="ctl-side">${tech}</div>
+    </div>`;
+}
+
+function renderTaches(el) {
+  const rubs = mesTaches();
+  const faire = rubs.filter(x => !x.info && x.liste.length), info = rubs.filter(x => x.info && x.liste.length);
+  const n = nbAFaire(rubs);
+  const prenom = ME ? String(ME.user).split('(')[0].trim() : '';
+  const bloc = x => secOpen('tk_' + x.code, x.lib, x.liste.length) +
+    `<div class="ctl-list">${x.liste.map(r => tacheItem(r, x)).join('')}</div></div></div>`;
+  let html = `<div class="tk-page"><div class="tk-title">📋 Mes tâches${prenom ? ' · ' + esc(prenom) : ''}</div>`;
+  if (!rubs.length) {
+    el.innerHTML = html + `<div class="tk-sub">Aucune rubrique n'est cochée pour toi dans les réglages des notifications.</div></div>`;
+    return;
+  }
+  html += `<div class="tk-sub">Toutes les tâches en attente, sans tenir compte des filtres. Touche une ligne pour ouvrir le chantier.</div>`;
+  if (rubs.some(x => !x.info)) {
+    html += `<div class="tk-part faire">À faire <span class="cbadge">${n}</span></div>`;
+    html += faire.length ? faire.map(bloc).join('') : `<div class="tk-ok">Rien à faire 👍</div>`;
+  }
+  if (info.length) html += `<div class="tk-part info">Pour info</div>` + info.map(bloc).join('');
+  el.innerHTML = html + '</div>';
+}
+
+// ── Ouverture par une notification : ?page=taches → Mes tâches, ?page=controles → vue Contrôles ──
+const PAGE_VUES = { taches: 'taches', controles: 'ctrl' };
+function pageDepuisUrl(href) {
+  try { return PAGE_VUES[new URL(href, location.href).searchParams.get('page')] || null; } catch(e) { return null; }
+}
+// Au démarrage : retient la vue demandée et retire le paramètre de l'adresse (une actualisation ne la force plus)
+function lirePageUrl() {
+  const v = pageDepuisUrl(location.href);
+  try {
+    const u = new URL(location.href);
+    if (u.searchParams.has('page')) { u.searchParams.delete('page'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+  } catch(e) {}
+  if (v) pendingPage = v;
+}
+// App déjà ouverte : toucher la notification change de vue (fiche ou fenêtre ouverte refermée)
+function notifClic(ev) {
+  const href = (ev && ((ev.result && ev.result.url) || (ev.notification && ev.notification.launchURL))) || '';
+  const v = pageDepuisUrl(href);
+  if (!v || !TOKEN || !ME) { if (v) pendingPage = v; return; }
+  if (!editing) closeDet();
+  closeAdd(); closeCompte();
+  setView(v);
 }
 
 // ═══════════════════════════════════════════════
@@ -1613,10 +1848,14 @@ function notifInit() {
         serviceWorkerParam: { scope: base },
         notifyButton: { enable: false },
         welcomeNotification: { disable: true },   // pas de « Thanks for subscribing! » de OneSignal
+        // Toucher une notification : réutilise la fenêtre de l'app déjà ouverte (pas de 2e fenêtre) et y charge le lien (?page=…)
+        notificationClickHandlerMatch: 'origin',
+        notificationClickHandlerAction: 'navigate',
       });
       OS = OneSignal; osFailed = false;
       OS.User.PushSubscription.addEventListener('change', notifRefresh);
       OS.Notifications.addEventListener('permissionChange', notifRefresh);
+      OS.Notifications.addEventListener('click', notifClic);
       notifLogin();
     } catch(e) {
       console.warn('OneSignal', e);

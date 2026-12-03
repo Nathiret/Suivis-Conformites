@@ -1,6 +1,6 @@
 // ============================================================
 // T.I.S – Suivi Conformités Électriques
-// Google Apps Script – Web App API  (v5 : notifications automatiques N1 à N4, étape 2)
+// Google Apps Script – Web App API  (v6 : rubriques de « Mes tâches » renvoyées à l'app, étape 3)
 //
 // PREMIÈRE INSTALLATION :
 //   1. Extensions > Apps Script > coller ce code > Enregistrer
@@ -66,7 +66,7 @@ function doGet(e) {
       if (WRITE_ACTIONS.indexOf(action) >= 0 && me.role !== 'ecriture') {
         fail('FORBIDDEN', 'Ton accès est en lecture seule.');
       }
-      if      (action === 'getAll') result = getAllChantiers();
+      if      (action === 'getAll') { result = getAllChantiers(); result.taches = rubriquesDe(me); }
       else if (action === 'add')    result = withLock(() => addChantier(JSON.parse(p.payload)));
       else if (action === 'update') result = withLock(() => updateChantier(parseInt(p.row, 10), p.expect, JSON.parse(p.payload)));
       else if (action === 'delete') result = withLock(() => deleteChantier(parseInt(p.row, 10), p.expect));
@@ -807,6 +807,18 @@ function lireReglages() {
   return reg;
 }
 function profilDe(reg, id) { return reg.profils[id] || profilDefaut(id); }
+
+// v6 : rubriques de la page « Mes tâches » de la personne connectée (cases T_… de l'onglet
+// Notifications) : { T_PLANS_MIENS: true, … }. Onglet absent → profil par défaut.
+// En cas d'erreur, null : l'app utilise alors ses profils par défaut.
+function rubriquesDe(me) {
+  try {
+    const id = prenomId(me.user), reg = lireReglages();
+    return (reg ? profilDe(reg, id) : profilDefaut(id)).T;
+  } catch (e) {
+    return null;
+  }
+}
 
 // ── Contenu des messages ────────────────────────────────────
 // Un bloc = { titre, court, lignes: [...], page: 'controles' | 'taches' }
