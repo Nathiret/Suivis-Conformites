@@ -1,6 +1,6 @@
 // ============================================================
 // T.I.S – Suivi Conformités Électriques
-// Google Apps Script – Web App API  (v3 : liens des plans PDF et des facteurs d'influences)
+// Google Apps Script – Web App API  (v4 : notifications OneSignal, étape 1)
 //
 // PREMIÈRE INSTALLATION :
 //   1. Extensions > Apps Script > coller ce code > Enregistrer
@@ -12,6 +12,14 @@
 //   4. Remplir l'onglet « Accès » : un Code et un Rôle par technicien.
 //   5. Déployer > Nouveau déploiement > Application Web
 //      Exécuter : Moi   |   Accès : Tout le monde
+//
+// NOTIFICATIONS (OneSignal) :
+//   ⚙️ Paramètres du projet > Propriétés du script :
+//      ONESIGNAL_APP_ID   = l'App ID OneSignal
+//      ONESIGNAL_REST_KEY = la clé API OneSignal (secrète : JAMAIS dans ce fichier,
+//                           le dépôt GitHub est public)
+//   Test : choisir la fonction « testerNotification » puis « Exécuter ».
+//   La 1re fois, Google demande d'autoriser « un service externe » : accepter.
 //
 // MISE À JOUR DU CODE (garde la même URL) :
 //   Déployer > Gérer les déploiements > ✏️ (crayon)
@@ -30,6 +38,8 @@ const LOCK_MINUTES   = 10;   // durée du blocage
 const DEFAULT_TECHS  = ['Nathan','Melvyn','Gary','Gabriel','Eddy','Logan','Théo'];
 const WRITE_ACTIONS  = ['add','update','delete'];
 const FACTEURS_CHOIX = ['NON', 'OUI !'];   // seules valeurs que l'app peut écrire en colonne T
+const APP_URL        = 'https://nathiret.github.io/Suivis-Conformites/';
+// notifOn / notifOff ne sont pas des écritures de chantier : autorisées aussi en Lecture.
 
 // ── Point d'entrée ──────────────────────────────────────────
 // Tout passe par doGet (évite les blocages CORS de doPost).
@@ -50,6 +60,8 @@ function doGet(e) {
       else if (action === 'add')    result = withLock(() => addChantier(JSON.parse(p.payload)));
       else if (action === 'update') result = withLock(() => updateChantier(parseInt(p.row, 10), p.expect, JSON.parse(p.payload)));
       else if (action === 'delete') result = withLock(() => deleteChantier(parseInt(p.row, 10), p.expect));
+      else if (action === 'notifOn')  result = withLock(() => noterNotif(me, p.appareil, true));
+      else if (action === 'notifOff') result = withLock(() => noterNotif(me, p.appareil, false));
       else fail('BAD_ACTION', 'Action inconnue : ' + action);
       result.me = { user: me.user, role: me.role };
     }
@@ -368,4 +380,90 @@ function deleteChantier(rowIndex, expect) {
   const row = resolveRow(sheet, rowIndex, expect);
   sheet.deleteRow(row);
   return { success: true, message: 'Chantier supprimé' };
+}
+
+// ── Notifications (OneSignal) ───────────────────────────────
+
+// Identifiant d'une personne pour OneSignal : prénom de l'onglet Accès (avant « ( »),
+// sans accents ni majuscules. « Théo (Stagiaire) » → « theo ». Le même calcul est fait dans l'app.
+function prenomId(user) {
+  return norm((user || '').toString().split('(')[0]);
+}
+
+// Qui a activé les notifications, sur quel appareil et quand (Propriétés du script).
+// { "nathan": { "nom": "Nathan (…)", "appareils": { "iPhone": { "etat": "on", "date": "03/12/2026 20:30" } } } }
+function lireActivations() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('NOTIF_ACTIVATIONS') || '{}'); }
+  catch (e) { return {}; }
+}
+
+function noterNotif(me, appareil, actif) {
+  const id = prenomId(me.user);
+  if (!id) fail('BAD_USER', 'Prénom introuvable.');
+  const nomAppareil = (appareil || 'Appareil').toString().slice(0, 30);
+  const act = lireActivations();
+  const pers = act[id] || { nom: me.user, appareils: {} };
+  pers.nom = me.user;
+  pers.appareils[nomAppareil] = {
+    etat: actif ? 'on' : 'off',
+    date: Utilities.formatDate(new Date(), 'Europe/Brussels', 'dd/MM/yyyy HH:mm')
+  };
+  act[id] = pers;
+  PropertiesService.getScriptProperties().setProperty('NOTIF_ACTIVATIONS', JSON.stringify(act));
+  return { success: true, id: id };
+}
+
+// Envoie une notification aux prénoms donnés (ex. ['nathan', 'david']).
+// Ne jamais y mettre la colonne Contact (codes de boîtiers à clés).
+function envoyerNotification(prenoms, titre, message, url) {
+  const props = PropertiesService.getScriptProperties();
+  const appId = props.getProperty('ONESIGNAL_APP_ID');
+  const cle   = props.getProperty('ONESIGNAL_REST_KEY');
+  if (!appId || !cle) fail('NO_ONESIGNAL', 'Propriétés du script ONESIGNAL_APP_ID / ONESIGNAL_REST_KEY manquantes.');
+  const corps = {
+    app_id: appId,
+    target_channel: 'push',
+    include_aliases: { external_id: prenoms },
+    headings: { en: titre, fr: titre },
+    contents: { en: message, fr: message },
+    url: url || APP_URL
+  };
+  const rep = UrlFetchApp.fetch('https://api.onesignal.com/notifications?c=push', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Key ' + cle },
+    payload: JSON.stringify(corps),
+    muteHttpExceptions: true
+  });
+  let res = {};
+  try { res = JSON.parse(rep.getContentText()); } catch (e) { res = { brut: rep.getContentText() }; }
+  res.http = rep.getResponseCode();
+  return res;
+}
+
+// À lancer depuis l'éditeur (bouton « Exécuter ») : envoie une notification test.
+// Pour tester quelqu'un d'autre, remplacer 'nathan' par son prénom (sans accent, en minuscules).
+function testerNotification() {
+  const qui = 'nathan';
+  const res = envoyerNotification([qui], '🔔 Test T.I.S', 'Les notifications de Suivi Confo. fonctionnent sur cet appareil.');
+  Logger.log('Réponse OneSignal : ' + JSON.stringify(res));
+  if (res.http !== 200) {
+    Logger.log('❌ Erreur ' + res.http + ' : vérifie la clé ONESIGNAL_REST_KEY et l\'App ID dans les Propriétés du script.');
+  } else if (!res.id || res.errors) {
+    Logger.log('⚠️ Rien envoyé à « ' + qui + ' » : les notifications ne sont activées sur aucun de ses appareils (bouton 🔔 dans l\'app).');
+  } else {
+    Logger.log('✅ Notification envoyée à « ' + qui + ' ». Elle doit arriver dans quelques secondes.');
+  }
+  voirActivations();
+}
+
+// À lancer depuis l'éditeur : liste qui a activé les notifications, sur quel appareil et quand.
+function voirActivations() {
+  const act = lireActivations();
+  const ids = Object.keys(act);
+  if (!ids.length) { Logger.log('Personne n\'a encore activé les notifications.'); return; }
+  ids.forEach(id => {
+    const ap = act[id].appareils || {};
+    Logger.log(act[id].nom + ' → ' + Object.keys(ap).map(k => k + ' : ' + (ap[k].etat === 'on' ? 'activé' : 'désactivé') + ' le ' + ap[k].date).join(' | '));
+  });
 }
