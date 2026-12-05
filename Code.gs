@@ -1,6 +1,6 @@
 // ============================================================
 // T.I.S – Suivi Conformités Électriques
-// Google Apps Script – Web App API  (v6 : rubriques de « Mes tâches » renvoyées à l'app, étape 3)
+// Google Apps Script – Web App API  (v7 : rôle Admin + écran « Réglages notifications », étape 4)
 //
 // PREMIÈRE INSTALLATION :
 //   1. Extensions > Apps Script > coller ce code > Enregistrer
@@ -31,6 +31,12 @@
 //   Nouvelle personne dans l'onglet Accès : relancer « installerNotifications »
 //   (ajoute sa colonne avec le profil technicien ; rien n'est envoyé à l'installation).
 //
+// RÔLE ADMIN (v7) :
+//   Choisir « ajouterRoleAdmin » puis « Exécuter » (une seule fois) : ajoute « Admin » à la
+//   liste déroulante de la colonne Rôle de l'onglet Accès. Admin = Écriture + écran
+//   « Réglages notifications » dans l'app (panneau Compte). Mettre « Admin » dans l'onglet
+//   SEULEMENT APRÈS avoir déployé cette version (sinon la personne passe en Lecture).
+//
 // MISE À JOUR DU CODE (garde la même URL) :
 //   Déployer > Gérer les déploiements > ✏️ (crayon)
 //   > Version : « Nouvelle version » > Déployer
@@ -47,6 +53,8 @@ const LOCK_MINUTES   = 10;   // durée du blocage
 
 const DEFAULT_TECHS  = ['Nathan','Melvyn','Gary','Gabriel','Eddy','Logan','Théo'];
 const WRITE_ACTIONS  = ['add','update','delete'];
+const ADMIN_ACTIONS  = ['getReglages','setReglages','testNotif','apercu'];   // v7 : réservées au rôle Admin
+const ROLES_LISTE    = ['Écriture', 'Lecture', 'Admin'];
 const FACTEURS_CHOIX = ['NON', 'OUI !'];   // seules valeurs que l'app peut écrire en colonne T
 const APP_URL        = 'https://nathiret.github.io/Suivis-Conformites/';
 // notifOn / notifOff ne sont pas des écritures de chantier : autorisées aussi en Lecture.
@@ -63,8 +71,11 @@ function doGet(e) {
       result = login(p.user, p.code);
     } else {
       const me = checkToken(p.token);
-      if (WRITE_ACTIONS.indexOf(action) >= 0 && me.role !== 'ecriture') {
+      if (WRITE_ACTIONS.indexOf(action) >= 0 && !peutEcrire(me)) {
         fail('FORBIDDEN', 'Ton accès est en lecture seule.');
+      }
+      if (ADMIN_ACTIONS.indexOf(action) >= 0 && me.role !== 'admin') {
+        fail('FORBIDDEN', 'Réservé à l\'administrateur (rôle « Admin » dans l\'onglet Accès).');
       }
       if      (action === 'getAll') { result = getAllChantiers(); result.taches = rubriquesDe(me); }
       else if (action === 'add')    result = withLock(() => addChantier(JSON.parse(p.payload)));
@@ -72,6 +83,10 @@ function doGet(e) {
       else if (action === 'delete') result = withLock(() => deleteChantier(parseInt(p.row, 10), p.expect));
       else if (action === 'notifOn')  result = withLock(() => noterNotif(me, p.appareil, true));
       else if (action === 'notifOff') result = withLock(() => noterNotif(me, p.appareil, false));
+      else if (action === 'getReglages') result = getReglages();
+      else if (action === 'setReglages') result = withLock(() => setReglages(JSON.parse(p.payload || '[]')));
+      else if (action === 'testNotif')   result = testNotif(p.qui, me);
+      else if (action === 'apercu')      result = apercuNotifications(new Date());
       else fail('BAD_ACTION', 'Action inconnue : ' + action);
       result.me = { user: me.user, role: me.role };
     }
@@ -109,7 +124,7 @@ function initialiserAcces() {
   const rows = DEFAULT_TECHS.map(t => [t, '', 'Lecture']);
   sh.getRange(2, 1, rows.length, 3).setValues(rows);
   sh.getRange('B2:B200').setNumberFormat('@'); // codes en texte (garde les 0 de tête)
-  const rule = SpreadsheetApp.newDataValidation().requireValueInList(['Écriture', 'Lecture'], true).build();
+  const rule = SpreadsheetApp.newDataValidation().requireValueInList(ROLES_LISTE, true).build();
   sh.getRange('C2:C200').setDataValidation(rule);
   sh.setColumnWidth(1, 160); sh.setColumnWidth(2, 120); sh.setColumnWidth(3, 110);
   sh.setFrozenRows(1);
@@ -120,6 +135,26 @@ function initialiserAcces() {
 function norm(s) {
   return (s || '').toString().trim().toLowerCase()
     .normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+// Rôle de l'onglet Accès → 'admin' | 'ecriture' | 'lecture' (v7)
+function roleDe(texte) {
+  const r = norm(texte);
+  if (r.indexOf('admin') === 0) return 'admin';
+  if (r.indexOf('ecr') === 0) return 'ecriture';
+  return 'lecture';
+}
+// Admin = Écriture + réglages
+function peutEcrire(me) { return !!me && (me.role === 'ecriture' || me.role === 'admin'); }
+
+// v7, à lancer une fois depuis l'éditeur : ajoute « Admin » à la liste déroulante de la colonne Rôle.
+// Ne change aucun rôle : écrire ensuite « Admin » à la main pour la personne voulue.
+function ajouterRoleAdmin() {
+  const sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(ACCESS_SHEET);
+  if (!sh) { Logger.log('L\'onglet « Accès » n\'existe pas.'); return; }
+  const rule = SpreadsheetApp.newDataValidation().requireValueInList(ROLES_LISTE, true).build();
+  sh.getRange('C2:C200').setDataValidation(rule);
+  Logger.log('✅ Liste de la colonne Rôle : ' + ROLES_LISTE.join(' / ') + '. Tu peux maintenant choisir « Admin » pour toi dans l\'onglet Accès.');
 }
 
 // Retourne { user, code, role } ou null
@@ -134,7 +169,7 @@ function findAccess(userName) {
     if (norm(vals[i][0]) === target && vals[i][0]) {
       const code = vals[i][1].toString().trim();
       if (!code) return null;
-      return { user: vals[i][0].toString().trim(), code: code, role: norm(vals[i][2]).indexOf('ecr') === 0 ? 'ecriture' : 'lecture' };
+      return { user: vals[i][0].toString().trim(), code: code, role: roleDe(vals[i][2]) };
     }
   }
   return null;
@@ -1099,37 +1134,265 @@ function desinstallerNotifications() {
   Logger.log(n ? '🛑 Notifications automatiques arrêtées.' : 'Aucune vérification automatique n\'était installée.');
 }
 
-// Affiche dans le journal ce que chacun recevrait, comme si chaque notification partait maintenant.
-// N'envoie rien et ne change rien.
-function simulerNotifications() {
+// Ce que chacun recevrait, comme si chaque notification partait maintenant (v7 : partagé par
+// simulerNotifications et l'aperçu de l'app). N'envoie rien et ne change rien. null si l'onglet manque.
+function calculerApercu(date) {
   const reg = lireReglages();
-  if (!reg) { Logger.log('Onglet « ' + NOTIF_SHEET + ' » absent : lancer d\'abord installerNotifications.'); return; }
-  const now = maintenant(new Date()), auj = now.iso;
+  if (!reg) return null;
+  const now = maintenant(date), auj = now.iso;
   const chantiers = lireChantiersNotif();
   const personnes = lirePersonnes();
   const etat = lireEtat();
   const du = ajouterJours(auj, 1), au = prochainJourEnvoi(auj, reg.jours);
   const aPlan = chantiers.filter(c => ctrlAPlanifier(c, auj));
   const nouv = etat.aPlanifier ? nouveauxIndices(etat.aPlanifier, aPlan.map(cleChantier)).map(i => aPlan[i]) : [];
-  const voir = (titre, blocParPersonne) => {
-    Logger.log('════ ' + titre + ' ════');
-    let rien = true;
-    personnes.forEach(p => {
+  const section = (code, titre, actif, blocParPersonne) => ({
+    code: code, titre: titre, actif: actif,
+    messages: personnes.map(p => {
       const b = blocParPersonne(p);
-      if (!b) return;
-      rien = false;
-      Logger.log('→ ' + p.nom + ' : ' + b.titre + '\n' + b.lignes.join('\n'));
-    });
-    if (rien) Logger.log('(personne ne recevrait rien)');
+      return b ? { pour: p.nom, id: p.id, titre: b.titre, lignes: b.lignes } : null;
+    }).filter(m => m)
+  });
+  return {
+    mode: reg.mode,
+    testNom: reg.testId ? nomDe(personnes, reg.testId) : '',
+    quand: Utilities.formatDate(date || new Date(), TZ, 'dd/MM/yyyy HH:mm'),
+    sections: [
+      section('N1', 'N1 · Contrôles ' + (du === au ? 'de demain (' + libJour(du) + ')' : 'du ' + libJour(du) + ' au ' + libJour(au)), reg.n1.actif,
+        p => blocN1(p.id, profilDe(reg, p.id), chantiers, du, au)),
+      section('N2', 'N2 · Nouveaux contrôles à planifier depuis le dernier passage', reg.n2.actif,
+        p => profilDe(reg, p.id).N2 ? blocN2(nouv) : null),
+      section('N3', 'N3 · Plans à faire', reg.n3.actif,
+        p => blocN3(p.id, profilDe(reg, p.id), chantiers)),
+      section('N4', 'N4 · Tâches en attente', reg.n4.actif,
+        p => blocN4(p.id, profilDe(reg, p.id), chantiers, auj)),
+    ],
+    file: (etat.file || []).length
   };
-  Logger.log('Mode d\'envoi : ' + (reg.mode === 'REEL' ? 'RÉEL' : 'TEST : en vrai, tout irait à « ' + reg.testId + ' »'));
-  voir('N1 · Contrôles ' + (du === au ? 'de demain (' + libJour(du) + ')' : 'du ' + libJour(du) + ' au ' + libJour(au)) + (reg.n1.actif ? '' : ' (DÉSACTIVÉE)'),
-    p => blocN1(p.id, profilDe(reg, p.id), chantiers, du, au));
-  voir('N2 · Nouveaux contrôles à planifier depuis le dernier passage' + (reg.n2.actif ? '' : ' (DÉSACTIVÉE)'),
-    p => profilDe(reg, p.id).N2 ? blocN2(nouv) : null);
-  voir('N3 · Plans à faire' + (reg.n3.actif ? '' : ' (DÉSACTIVÉE)'),
-    p => blocN3(p.id, profilDe(reg, p.id), chantiers));
-  voir('N4 · Tâches en attente' + (reg.n4.actif ? '' : ' (DÉSACTIVÉE)'),
-    p => blocN4(p.id, profilDe(reg, p.id), chantiers, auj));
-  if (etat.file && etat.file.length) Logger.log('En attente de report : ' + etat.file.length + ' contrôle(s) à planifier.');
+}
+
+// Affiche dans le journal ce que chacun recevrait, comme si chaque notification partait maintenant.
+// N'envoie rien et ne change rien.
+function simulerNotifications() {
+  const a = calculerApercu(new Date());
+  if (!a) { Logger.log('Onglet « ' + NOTIF_SHEET + ' » absent : lancer d\'abord installerNotifications.'); return; }
+  Logger.log('Mode d\'envoi : ' + (a.mode === 'REEL' ? 'RÉEL' : 'TEST : en vrai, tout irait à « ' + a.testNom + ' »'));
+  a.sections.forEach(s => {
+    Logger.log('════ ' + s.titre + (s.actif ? '' : ' (DÉSACTIVÉE)') + ' ════');
+    s.messages.forEach(m => Logger.log('→ ' + m.pour + ' : ' + m.titre + '\n' + m.lignes.join('\n')));
+    if (!s.messages.length) Logger.log('(personne ne recevrait rien)');
+  });
+  if (a.file) Logger.log('En attente de report : ' + a.file + ' contrôle(s) à planifier.');
+}
+
+// ════════════════════════════════════════════════════════════
+// ── Écran « Réglages notifications » de l'app (v7, étape 4) ──
+// ════════════════════════════════════════════════════════════
+// Actions réservées au rôle Admin (contrôlé dans doGet). Les réglages restent dans l'onglet
+// « Notifications » : l'app ne fait que les lire et modifier les cases voulues.
+// La colonne A (codes techniques) n'est jamais écrite.
+
+const CODES_HEURES = ['ENVOI_DEBUT', 'ENVOI_FIN', 'REPORT_HEURE', 'N1_HEURE', 'N3_HEURE', 'N4_HEURE'];
+const LIB_PORTEE   = { tous: 'Tous', siens: 'Les siens', non: 'Non' };
+const CODES_PERSONNE = ['N1', 'N2', 'N3', 'N4'].concat(RUBRIQUES.map(r => r.code));
+
+function enHeure(min) { return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2); }
+// « 7:05 » / « 07:05 » → « 07:05 » ; sinon ''
+function heureValide(x) {
+  const m = String(x === null || x === undefined ? '' : x).trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return '';
+  const h = +m[1], mi = +m[2];
+  return h < 24 && mi < 60 ? enHeure(h * 60 + mi) : '';
+}
+function joursEnTexte(liste) {
+  const vus = {};
+  liste.forEach(j => { vus[j] = true; });
+  return JOURS.filter((x, i) => vus[i + 1]).join(', ');
+}
+// Valeur d'un réglage général présentée proprement à l'app
+function generalPourApp(code, brut, def) {
+  if (typeof def === 'boolean') return brut;
+  if (code === 'ENVOI_MODE') return norm(brut).indexOf('reel') === 0 ? 'RÉEL' : 'TEST';
+  if (CODES_HEURES.indexOf(code) >= 0) return enHeure(enMinutes(brut, enMinutes(def, 0)));
+  if (code === 'ENVOI_JOURS') return joursEnTexte(listeJours(brut, listeJours(def, [])));
+  if (/_JOUR$/.test(code)) return JOURS[(numJour(brut) || numJour(def)) - 1];
+  return String(brut === null || brut === undefined ? '' : brut).trim();
+}
+
+// Repère les lignes : zone 1 (avant PERSONNES) et zone 2 (après), par le code de la colonne A
+function zonesOnglet(colA) {
+  const pers = colA.indexOf('PERSONNES');
+  const z1 = {}, z2 = {};
+  colA.forEach((c, i) => {
+    if (!c || c === 'PERSONNES') return;
+    const z = pers >= 0 && i > pers ? z2 : z1;
+    if (!(c in z)) z[c] = i;
+  });
+  return { pers: pers, z1: z1, z2: z2 };
+}
+
+// Action « getReglages » : tout ce que l'écran affiche
+function getReglages() {
+  const sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(NOTIF_SHEET);
+  const acces = lirePersonnes();
+  const out = {
+    success: true, onglet: !!sh, jours: JOURS,
+    rubriques: RUBRIQUES.map(r => ({ code: r.code, partie: r.partie, lib: r.lib })),
+    general: [], personnes: [], sansColonne: [], acces: acces, activations: lireActivations()
+  };
+  if (!sh || sh.getLastRow() < 2) { out.onglet = false; return out; }
+  const rg = sh.getRange(1, 1, sh.getLastRow(), Math.max(sh.getLastColumn(), 3));
+  const v = rg.getValues(), d = rg.getDisplayValues();
+  const Z = zonesOnglet(v.map(r => String(r[0]).trim()));
+  REGLAGES_GENERAUX.forEach(l => {
+    const i = Z.z1[l[0]], present = i !== undefined;
+    const bool = typeof l[2] === 'boolean';
+    const brut = !present ? l[2] : bool ? estOui(v[i][2], d[i][2]) : String(d[i][2]).trim();
+    out.general.push({ code: l[0], lib: l[1], valeur: generalPourApp(l[0], brut, l[2]), explication: l[3], present: present });
+  });
+  if (Z.pers >= 0) {
+    const vus = {};
+    d[Z.pers].forEach((h, j) => {
+      const id = j >= 2 ? prenomId(h) : '';
+      if (!id || vus[id]) return;
+      vus[id] = true;
+      const def = profilDefaut(id);
+      const cel = k => { const i = Z.z2[k]; return i === undefined ? null : { v: v[i][j], d: d[i][j] }; };
+      const p = { id: id, nom: String(h).split('(')[0].trim(), acces: acces.some(x => x.id === id), T: {} };
+      ['N1', 'N3'].forEach(k => { const c = cel(k); p[k] = LIB_PORTEE[c ? portee(c.d) : def[k]]; });
+      ['N2', 'N4'].forEach(k => { const c = cel(k); p[k] = c ? estOui(c.v, c.d) : def[k]; });
+      RUBRIQUES.forEach(x => { const c = cel(x.code); p.T[x.code] = c ? estOui(c.v, c.d) : def.T[x.code]; });
+      out.personnes.push(p);
+    });
+    out.sansColonne = acces.filter(p => !vus[p.id]);
+  }
+  return out;
+}
+
+// Contrôle un réglage général → { valeur, texte } ou { erreur }
+function valeurGenerale(code, val, personnes) {
+  const def = REGLAGES_GENERAUX.filter(l => l[0] === code)[0][2];
+  if (typeof def === 'boolean') return typeof val === 'boolean' ? { valeur: val } : { erreur: 'case à cocher attendue' };
+  const s = String(val === null || val === undefined ? '' : val).trim();
+  if (code === 'ENVOI_MODE') {
+    const n = norm(s);
+    if (n === 'test') return { valeur: 'TEST', texte: true };
+    if (n === 'reel') return { valeur: 'RÉEL', texte: true };
+    return { erreur: 'TEST ou RÉEL attendu' };
+  }
+  if (code === 'TEST_PERSONNE') {
+    const p = personnes.filter(x => x.id === prenomId(s))[0];
+    return p ? { valeur: p.nom, texte: true } : { erreur: 'prénom inconnu dans l\'onglet Accès (ou sans code)' };
+  }
+  if (CODES_HEURES.indexOf(code) >= 0) {
+    const h = heureValide(s);
+    return h ? { valeur: h, texte: true } : { erreur: 'heure attendue au format HH:MM' };
+  }
+  if (code === 'ENVOI_JOURS') {
+    const morceaux = s.split(/[,;\/]+/).map(x => x.trim()).filter(x => x);
+    if (!morceaux.length || morceaux.some(m => !listeJours(m, []).length)) return { erreur: 'jours non reconnus (ex. « lun, mar, mer »)' };
+    return { valeur: joursEnTexte(listeJours(s, [])), texte: true };
+  }
+  if (/_JOUR$/.test(code)) {
+    const n = JOURS.indexOf(norm(s).slice(0, 3));
+    return n >= 0 && norm(s).length <= 8 ? { valeur: JOURS[n], texte: true } : { erreur: 'jour non reconnu' };
+  }
+  return { erreur: 'réglage non modifiable' };
+}
+
+// Action « setReglages » : changes = [{ code, qui: 'valeur' | prénom, valeur }] (seulement les cases modifiées).
+// Tout est contrôlé AVANT d'écrire : une seule erreur → rien n'est enregistré.
+function setReglages(changes) {
+  if (!Array.isArray(changes) || !changes.length) fail('BAD_DATA', 'Aucune modification reçue.');
+  if (changes.length > 300) fail('BAD_DATA', 'Trop de modifications en une fois.');
+  const sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(NOTIF_SHEET);
+  if (!sh || sh.getLastRow() < 2) fail('NO_NOTIF_SHEET', 'L\'onglet « ' + NOTIF_SHEET + ' » n\'existe pas : lancer installerNotifications dans Apps Script.');
+  const rg = sh.getRange(1, 1, sh.getLastRow(), Math.max(sh.getLastColumn(), 3));
+  const v = rg.getValues(), d = rg.getDisplayValues();
+  const Z = zonesOnglet(v.map(r => String(r[0]).trim()));
+  const personnes = lirePersonnes();
+  const colonnes = {};
+  if (Z.pers >= 0) d[Z.pers].forEach((h, j) => { const id = j >= 2 ? prenomId(h) : ''; if (id && !colonnes[id]) colonnes[id] = j + 1; });
+  const gen = {};
+  REGLAGES_GENERAUX.forEach(l => { gen[l[0]] = l; });
+
+  const ecritures = [], erreurs = [], nouveauxGeneraux = {};
+  changes.forEach(ch => {
+    const code = String((ch && ch.code) || '').trim();
+    const qui = String((ch && ch.qui) || '').trim();
+    const val = ch ? ch.valeur : undefined;
+    const err = m => { erreurs.push((gen[code] ? gen[code][1] : code || '?') + (qui && qui !== 'valeur' ? ' (' + qui + ')' : '') + ' : ' + m); };
+    if (qui === 'valeur') {
+      if (!gen[code]) return err('réglage inconnu');
+      const i = Z.z1[code];
+      if (i === undefined) return err('ligne absente de l\'onglet');
+      const ok = valeurGenerale(code, val, personnes);
+      if (ok.erreur) return err(ok.erreur);
+      nouveauxGeneraux[code] = ok.valeur;
+      ecritures.push({ row: i + 1, col: 3, valeur: ok.valeur, texte: !!ok.texte });
+    } else {
+      if (CODES_PERSONNE.indexOf(code) < 0) return err('réglage inconnu');
+      const col = colonnes[prenomId(qui)];
+      if (!col) return err('personne sans colonne dans l\'onglet');
+      const i = Z.z2[code];
+      if (i === undefined) return err('ligne absente de l\'onglet');
+      if (code === 'N1' || code === 'N3') {
+        const n = norm(val);
+        const lib = n === 'tous' ? 'Tous' : n === 'les siens' ? 'Les siens' : n === 'non' ? 'Non' : '';
+        if (!lib) return err('Tous, Les siens ou Non attendu');
+        ecritures.push({ row: i + 1, col: col, valeur: lib });
+      } else {
+        if (typeof val !== 'boolean') return err('case à cocher attendue');
+        ecritures.push({ row: i + 1, col: col, valeur: val });
+      }
+    }
+  });
+
+  // Cohérence des heures et des jours, avec les nouvelles valeurs (sinon une notification ne partirait jamais)
+  if (!erreurs.length) {
+    const actuel = code => {
+      if (code in nouveauxGeneraux) return nouveauxGeneraux[code];
+      const i = Z.z1[code];
+      return i === undefined ? gen[code][2] : (typeof gen[code][2] === 'boolean' ? estOui(v[i][2], d[i][2]) : String(d[i][2]).trim());
+    };
+    const mn = (code, def) => enMinutes(actuel(code), def);
+    const debut = mn('ENVOI_DEBUT', 360), fin = mn('ENVOI_FIN', 1140);
+    const jours = listeJours(actuel('ENVOI_JOURS'), [1, 2, 3, 4, 5]);
+    if (debut >= fin) erreurs.push('Le début des envois doit être avant la fin');
+    else if (mn('REPORT_HEURE', 420) >= fin) erreurs.push('L\'heure de report doit être avant la fin des envois');
+    [['N1', 900], ['N3', 900], ['N4', 420]].forEach(n => {
+      if (debut < fin && actuel(n[0] + '_ACTIF') !== false && mn(n[0] + '_HEURE', n[1]) >= fin) erreurs.push(n[0] + ' : l\'heure doit être avant la fin des envois (' + enHeure(fin) + ')');
+    });
+    ['N3', 'N4'].forEach(n => {
+      if (actuel(n + '_ACTIF') !== false && jours.indexOf(numJour(actuel(n + '_JOUR'))) < 0) erreurs.push(n + ' : le jour choisi ne fait pas partie des jours d\'envoi');
+    });
+  }
+  if (erreurs.length) fail('BAD_DATA', 'Rien n\'a été enregistré. ' + erreurs.join(' ; ') + '.');
+
+  ecritures.forEach(e => { if (e.col < 3 || e.row < 1) fail('BAD_DATA', 'Écriture refusée (colonne protégée).'); });
+  ecritures.forEach(e => {
+    const cell = sh.getRange(e.row, e.col);
+    if (e.texte) cell.setNumberFormat('@');   // « 06:00 » reste du texte
+    cell.setValue(e.valeur);
+  });
+  return { success: true, ecrits: ecritures.length };
+}
+
+// Action « testNotif » : notification test à une personne (même en mode TEST, elle va à cette personne).
+function testNotif(qui, me) {
+  const id = prenomId(qui);
+  const p = lirePersonnes().filter(x => x.id === id)[0];
+  if (!p) fail('BAD_DATA', 'Personne inconnue, ou sans code dans l\'onglet Accès.');
+  const de = String(me.user).split('(')[0].trim();
+  const res = envoyerNotification([id], '🔔 Test T.I.S', 'Notification test envoyée par ' + de + '. Si tu la vois, les notifications fonctionnent sur cet appareil.', APP_URL);
+  const statut = res.http !== 200 ? 'erreur' : (!res.id || res.errors ? 'aucun' : 'envoye');
+  return { success: true, qui: p.nom, statut: statut, detail: statut === 'erreur' ? 'Erreur OneSignal ' + res.http : '' };
+}
+
+// Action « apercu » : ce que chacun recevrait maintenant (comme simulerNotifications)
+function apercuNotifications(date) {
+  const a = calculerApercu(date);
+  if (!a) return { success: true, absent: true };
+  a.success = true;
+  return a;
 }
