@@ -1,0 +1,149 @@
+/* ═══ T.I.S : js/notifications.js ═══
+ * notifications OneSignal (🔔 / 🔕) et ouverture de l'app par une notification (?page=…).
+ * Ordre de chargement (index.html) : commun → notifications → reglages → conformites → conformites-fiche → taches → demarrage.
+ * Toutes les fonctions et variables sont globales et partagées entre les fichiers.
+ */
+
+// ═══════════════════════════════════════════════
+//  NOTIFICATIONS (OneSignal, web push)
+// ═══════════════════════════════════════════════
+// L'App ID est public. La clé secrète est uniquement dans les Propriétés du script Apps Script.
+const ONESIGNAL_APP_ID = '9f980152-c011-4128-b4c4-426c4898fbae';
+const ONESIGNAL_SAFARI_ID = 'web.onesignal.auto.41aef4b6-51a4-4778-92bc-f3aa3e26acde';
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+let OS = null;          // objet OneSignal une fois prêt
+let osFailed = false;   // SDK pas chargé (hors ligne, bloqueur…)
+let osBusy = false;     // activation / désactivation en cours
+let osLoggedAs = '';    // prénom lié à cet appareil chez OneSignal
+
+// Prénom envoyé à OneSignal : « Théo (Stagiaire) » → « theo » (même calcul que prenomId() dans Code.gs)
+function notifId() { return ME ? norm(String(ME.user).split('(')[0]) : ''; }
+function notifDevice() { return IS_IOS ? 'iPhone' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Ordinateur'; }
+
+function notifInit() {
+  // Sans le SDK (hors ligne, bloqueur de pub), l'app marche normalement, sans notifications
+  setTimeout(() => { if (!OS) { osFailed = true; notifRefresh(); } }, 15000);
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  window.OneSignalDeferred.push(async function(OneSignal) {
+    try {
+      const base = location.pathname.replace(/[^/]*$/, '');   // « /Suivis-Conformites/ »
+      await OneSignal.init({
+        appId: ONESIGNAL_APP_ID,
+        safari_web_id: ONESIGNAL_SAFARI_ID,
+        serviceWorkerPath: base.slice(1) + 'OneSignalSDKWorker.js',
+        serviceWorkerParam: { scope: base },
+        notifyButton: { enable: false },
+        welcomeNotification: { disable: true },   // pas de « Thanks for subscribing! » de OneSignal
+        // Toucher une notification : réutilise la fenêtre de l'app déjà ouverte (pas de 2e fenêtre) et y charge le lien (?page=…)
+        notificationClickHandlerMatch: 'origin',
+        notificationClickHandlerAction: 'navigate',
+      });
+      OS = OneSignal; osFailed = false;
+      OS.User.PushSubscription.addEventListener('change', notifRefresh);
+      OS.Notifications.addEventListener('permissionChange', notifRefresh);
+      OS.Notifications.addEventListener('click', notifClic);
+      notifLogin();
+    } catch(e) {
+      console.warn('OneSignal', e);
+      osFailed = true;
+    }
+    notifRefresh();
+  });
+}
+
+function notifState() {
+  if (IS_IOS && !IS_STANDALONE) return 'ios-browser';
+  if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
+  if (!OS) return osFailed ? 'error' : 'loading';
+  if (OS.Notifications.isPushSupported && !OS.Notifications.isPushSupported()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  return (OS.Notifications.permission && OS.User.PushSubscription.optedIn) ? 'on' : 'off';
+}
+
+// Lie cet appareil au prénom de la personne connectée (seulement si les notifications sont actives)
+async function notifLogin() {
+  const id = notifId();
+  if (!OS || !id || id === osLoggedAs || !OS.User.PushSubscription.optedIn) return;
+  try { await OS.login(id); osLoggedAs = id; } catch(e) { console.warn('OneSignal login', e); }
+}
+async function notifLogout() {
+  if (!OS || !osLoggedAs) return;
+  osLoggedAs = '';
+  try { await OS.logout(); } catch(e) { console.warn('OneSignal logout', e); }
+}
+
+// Met à jour le bouton 🔔 de la barre du haut et le panneau « Compte »
+function notifRefresh() {
+  const st = notifState();
+  document.getElementById('notifBtn').style.display = (TOKEN && ME && !osBusy && (st === 'off' || st === 'ios-browser')) ? '' : 'none';
+  const z = document.getElementById('notifZone');
+  if (!z) return;
+  const btn = (fn, cls, label) => `<button class="btn ${cls}" onclick="${fn}()"${osBusy ? ' disabled' : ''}>${osBusy ? '⏳ Un instant…' : label}</button>`;
+  const T = {
+    'on': `✅ <b>Activées</b> sur cet appareil (${esc(notifDevice())}).` + btn('notifDisable', 'btn-secondary', '🔕 Désactiver les notifications'),
+    'off': `Reçois sur cet appareil les rappels de l'app (contrôles du lendemain, plans à faire, tâches de la semaine).` + btn('notifEnable', 'btn-primary', '🔔 Activer les notifications'),
+    'ios-browser': `Sur iPhone, les notifications ne marchent que dans l'app ouverte <b>depuis son icône de l'écran d'accueil</b> (« Suivi Confo. »).<br><br>Si l'icône n'y est pas : dans Safari, bouton <b>Partager</b> → <b>Sur l'écran d'accueil</b>. Ouvre ensuite l'app depuis l'icône et reviens ici.`,
+    'denied': `🚫 Les notifications sont <b>bloquées</b> pour cette app.<br>` + (IS_IOS
+        ? `Pour les autoriser : <b>Réglages</b> de l'iPhone → <b>Notifications</b> → <b>Suivi Confo.</b>, puis reviens ici.`
+        : `Pour les autoriser : touche le <b>cadenas</b> (ou ⓘ) à gauche de l'adresse → <b>Notifications</b> → <b>Autoriser</b>, puis reviens ici.`),
+    'unsupported': `Ce navigateur ne gère pas les notifications.` + (/Android/i.test(navigator.userAgent) ? ` Sur Android, ouvre l'app avec <b>Chrome</b>.` : ''),
+    'loading': `⏳ Chargement du service de notifications…`,
+    'error': `Le service de notifications n'a pas pu se charger (connexion ?). Ferme et rouvre l'app pour réessayer.`,
+  };
+  z.innerHTML = T[st] || '';
+}
+
+async function notifEnable() {
+  if (!OS || osBusy) return;
+  osBusy = true; notifRefresh();
+  try {
+    // La demande d'autorisation doit partir directement du toucher (obligatoire sur iPhone)
+    if (Notification.permission !== 'granted') await OS.Notifications.requestPermission();
+    if (Notification.permission !== 'granted') { osBusy = false; notifRefresh(); return; }
+    await OS.User.PushSubscription.optIn();
+    osLoggedAs = ''; await notifLogin();
+    try { await apiGet({ action: 'notifOn', appareil: notifDevice() }); } catch(e) { console.warn('notifOn', e); }
+    toast('🔔 Notifications activées sur cet appareil', 'ok');
+  } catch(e) {
+    toast('❌ Activation impossible : ' + (e.message || e), 'err', 6000);
+  }
+  osBusy = false; notifRefresh();
+}
+
+async function notifDisable() {
+  if (!OS || osBusy) return;
+  osBusy = true; notifRefresh();
+  try {
+    await OS.User.PushSubscription.optOut();
+    try { await apiGet({ action: 'notifOff', appareil: notifDevice() }); } catch(e) { console.warn('notifOff', e); }
+    toast('🔕 Notifications désactivées sur cet appareil', 'ok');
+  } catch(e) {
+    toast('❌ ' + (e.message || e), 'err', 6000);
+  }
+  osBusy = false; notifRefresh();
+}
+
+// ── Ouverture par une notification : ?page=taches → Mes tâches, ?page=controles → vue Contrôles ──
+const PAGE_VUES = { taches: 'taches', controles: 'ctrl' };
+function pageDepuisUrl(href) {
+  try { return PAGE_VUES[new URL(href, location.href).searchParams.get('page')] || null; } catch(e) { return null; }
+}
+// Au démarrage : retient la vue demandée et retire le paramètre de l'adresse (une actualisation ne la force plus)
+function lirePageUrl() {
+  const v = pageDepuisUrl(location.href);
+  try {
+    const u = new URL(location.href);
+    if (u.searchParams.has('page')) { u.searchParams.delete('page'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+  } catch(e) {}
+  if (v) pendingPage = v;
+}
+// App déjà ouverte : toucher la notification change de vue (fiche ou fenêtre ouverte refermée)
+function notifClic(ev) {
+  const href = (ev && ((ev.result && ev.result.url) || (ev.notification && ev.notification.launchURL))) || '';
+  const v = pageDepuisUrl(href);
+  if (!v || !TOKEN || !ME) { if (v) pendingPage = v; return; }
+  if (!editing) closeDet();
+  closeAdd(); closeCompte();
+  setView(v);
+}

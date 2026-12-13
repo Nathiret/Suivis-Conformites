@@ -1,6 +1,6 @@
 // ============================================================
 // T.I.S – Suivi Conformités Électriques
-// Google Apps Script – Web App API  (v7 : rôle Admin + écran « Réglages notifications », étape 4)
+// Google Apps Script – Web App API  (v8 : adresse de l'app lue dans les Propriétés du script ; v7 : rôle Admin + écran « Réglages notifications »)
 //
 // PREMIÈRE INSTALLATION :
 //   1. Extensions > Apps Script > coller ce code > Enregistrer
@@ -18,6 +18,9 @@
 //      ONESIGNAL_APP_ID   = l'App ID OneSignal
 //      ONESIGNAL_REST_KEY = la clé API OneSignal (secrète : JAMAIS dans ce fichier,
 //                           le dépôt GitHub est public)
+//      APP_URL            = (facultatif, v8) adresse de l'app utilisée dans les liens des
+//                           notifications, ex. https://app.tech-immo.be/ ; si absente :
+//                           https://nathiret.github.io/Suivis-Conformites/
 //   Test : choisir la fonction « testerNotification » puis « Exécuter ».
 //   La 1re fois, Google demande d'autoriser « un service externe » : accepter.
 //
@@ -56,8 +59,18 @@ const WRITE_ACTIONS  = ['add','update','delete'];
 const ADMIN_ACTIONS  = ['getReglages','setReglages','testNotif','apercu'];   // v7 : réservées au rôle Admin
 const ROLES_LISTE    = ['Écriture', 'Lecture', 'Admin'];
 const FACTEURS_CHOIX = ['NON', 'OUI !'];   // seules valeurs que l'app peut écrire en colonne T
-const APP_URL        = 'https://nathiret.github.io/Suivis-Conformites/';
+const APP_URL_DEFAUT = 'https://nathiret.github.io/Suivis-Conformites/';   // v8 : remplacée par la propriété APP_URL si elle existe
 // notifOn / notifOff ne sont pas des écritures de chantier : autorisées aussi en Lecture.
+
+// v8 : adresse de l'app (liens des notifications). Propriété du script « APP_URL » (ex. https://app.tech-immo.be/),
+// sinon l'adresse actuelle. Au changement d'adresse : modifier la propriété, pas ce fichier.
+function appUrl() {
+  try {
+    const u = String(PropertiesService.getScriptProperties().getProperty('APP_URL') || '').trim();
+    if (/^https:\/\/[^\s?#]+$/.test(u)) return u.replace(/\/*$/, '/');
+  } catch (e) {}
+  return APP_URL_DEFAUT;
+}
 
 // ── Point d'entrée ──────────────────────────────────────────
 // Tout passe par doGet (évite les blocages CORS de doPost).
@@ -471,7 +484,7 @@ function envoyerNotification(prenoms, titre, message, url) {
     include_aliases: { external_id: prenoms },
     headings: { en: titre, fr: titre },
     contents: { en: message, fr: message },
-    url: url || APP_URL
+    url: url || appUrl()
   };
   const rep = UrlFetchApp.fetch('https://api.onesignal.com/notifications?c=push', {
     method: 'post',
@@ -1078,7 +1091,7 @@ function preparerMessages(blocs, reg, personnes) {
       a: test ? reg.testId : p.id,
       titre: (test ? '[pour ' + p.nom + '] ' : '') + m.titre,
       corps: m.corps,
-      url: APP_URL + '?page=' + m.page
+      url: appUrl() + '?page=' + m.page
     };
   });
 }
@@ -1384,7 +1397,7 @@ function testNotif(qui, me) {
   const p = lirePersonnes().filter(x => x.id === id)[0];
   if (!p) fail('BAD_DATA', 'Personne inconnue, ou sans code dans l\'onglet Accès.');
   const de = String(me.user).split('(')[0].trim();
-  const res = envoyerNotification([id], '🔔 Test T.I.S', 'Notification test envoyée par ' + de + '. Si tu la vois, les notifications fonctionnent sur cet appareil.', APP_URL);
+  const res = envoyerNotification([id], '🔔 Test T.I.S', 'Notification test envoyée par ' + de + '. Si tu la vois, les notifications fonctionnent sur cet appareil.', appUrl());
   const statut = res.http !== 200 ? 'erreur' : (!res.id || res.errors ? 'aucun' : 'envoye');
   return { success: true, qui: p.nom, statut: statut, detail: statut === 'erreur' ? 'Erreur OneSignal ' + res.http : '' };
 }

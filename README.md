@@ -29,7 +29,7 @@ Outil interne utilisé par les techniciens de Tech-Immo Services pour suivre l'a
 
 | Composant | Technologie |
 |---|---|
-| Frontend | HTML / CSS / JS (fichier unique `index.html`) |
+| Frontend | HTML / CSS / JS (`index.html` + `css/` + `js/`, depuis V43) |
 | Hébergement | GitHub Pages |
 | Backend | Google Apps Script (Web App) |
 | Données | Google Sheets (onglet « Conformités » + onglet « Accès ») |
@@ -42,7 +42,18 @@ Le frontend communique avec l'Apps Script via des requêtes GET avec les paramè
 ## Fichiers du dépôt
 
 ```
-index.html               # Application complète (HTML + CSS + JS)
+index.html               # Structure de la page (HTML) ; charge les fichiers ci-dessous
+css/app.css              # Styles (thème sombre ; thème clair en dernier)
+js/commun.js             # Connexion, Compte, thème, synchro, sélecteur Conformités | Devis, utilitaires
+js/notifications.js      # Notifications OneSignal + ouverture par une notification (?page=)
+js/reglages.js           # Écran « Réglages notifications » (Admin)
+js/conformites.js        # Filtres, vues Tableau / Fiches / Contrôles, badges
+js/conformites-fiche.js  # Fiche chantier, Documents, Nouveau chantier
+js/taches.js             # Page « Mes tâches »
+js/demarrage.js          # Lance l'app (toujours chargé en dernier)
+logo-tis.png             # Logo de l'écran de connexion
+Code.gs                  # Google Apps Script (copie du script en ligne)
+OneSignalSDKWorker.js    # Service worker des notifications (OneSignal)
 manifest.webmanifest     # Manifeste PWA
 apple-touch-icon.png     # Icône iOS
 icon-192.png             # Icône PWA 192×192
@@ -71,6 +82,7 @@ icon-maskable-512.png    # Icône PWA maskable
 
 1. Dépôt → **Add file → Upload files**
 2. Glisser les fichiers modifiés (même nom = remplacement automatique)
+   ⚠️ Changer le numéro `?v=` de tous les liens CSS / JS dans `index.html` à chaque mise à jour (sinon les téléphones gardent les anciens fichiers en cache)
 3. Ajouter un message de commit → **Commit changes**
 4. Attendre 1–2 minutes, puis actualiser l'application
 
