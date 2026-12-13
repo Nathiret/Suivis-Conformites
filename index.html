@@ -231,6 +231,15 @@ td{padding:10px 12px;border-bottom:1px solid var(--bord);vertical-align:middle;f
 tr:last-child td{border-bottom:none}
 tr:hover td{background:var(--surf2);color:var(--txt);cursor:pointer}
 .cn{color:var(--txt);font-weight:500;min-width:170px}
+/* V41 : le tableau a sa propre zone de défilement → la ligne des titres reste collée en haut,
+   avec une ombre dès qu'il y a des lignes au-dessus */
+.content.v-tbl{display:flex;flex-direction:column;overflow:hidden}
+.content.v-tbl .tbl-outer{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.content.v-tbl .tbl-wrap{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.tbl-wrap thead th{position:sticky;top:0;z-index:3}
+.tbl-wrap thead th::after{content:'';position:absolute;left:0;right:0;top:100%;height:12px;background:linear-gradient(rgba(0,0,0,.5),transparent);opacity:0;transition:opacity .15s;pointer-events:none}
+.tbl-outer.scrolled .tbl-wrap thead th::after{opacity:1}
+tr.done-sep{scroll-margin-top:42px}
 .addr{font-size:12px;color:var(--txt3);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* BADGES */
@@ -291,6 +300,7 @@ tr:hover td{background:var(--surf2);color:var(--txt);cursor:pointer}
 .ctl-sub{font-size:11px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--txt3)}
 .ctl-name{font-weight:500;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ctl-addr{font-size:12px;color:var(--txt3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl-fin{font-size:12px;color:#7ee2a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}   /* V41 : date de fin réelle */
 .ctl-side{display:flex;gap:6px;align-items:center;flex-shrink:0}
 .ctl-empty{padding:18px 14px;color:var(--txt3);font-size:13px}
 .ctl-more{margin-top:8px}
@@ -316,6 +326,15 @@ tr:hover td{background:var(--surf2);color:var(--txt);cursor:pointer}
 .flbl{font-size:11px;color:var(--txt3);font-weight:500;text-transform:uppercase;letter-spacing:.4px}
 .fval{background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r);padding:8px 11px;color:var(--txt);font-size:13px;line-height:1.4;word-break:break-word;white-space:pre-wrap}
 .fval.empty{color:var(--txt3);text-align:center;padding:8px 11px} /* case vide : même taille que les autres, tiret gris centré */
+/* V41 : bouton ⧉ Copier (Chantier, Adresse) + bulle « Copier » / « Copié ✓ » */
+.cp-fld{display:flex;align-items:flex-start;gap:6px}
+.cp-txt{flex:1;min-width:0}
+.cp-btn{position:relative;flex-shrink:0;width:28px;height:26px;margin:-4px -6px -4px 0;display:flex;align-items:center;justify-content:center;background:transparent;border:none;border-radius:6px;color:var(--txt3);cursor:pointer;padding:0;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.cp-btn.done{color:var(--ok)}
+.cp-btn::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#000;color:#fff;font-size:13px;font-weight:500;line-height:1;padding:7px 10px;border-radius:7px;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .12s;z-index:5}
+.cp-btn.done::after{opacity:1;visibility:visible}
+@media(hover:hover){.cp-btn:hover{background:var(--surf3);color:var(--txt)}.cp-btn:hover::after{opacity:1;visibility:visible}}
+@media(hover:none){.cp-btn::after{left:auto;right:0;transform:none}}
 .finput{background:var(--surf2);border:1px solid var(--bord);border-radius:var(--r);padding:8px 11px;color:var(--txt);font-size:16px;font-family:'Inter',sans-serif;outline:none;width:100%;transition:border-color .2s;min-height:38px}
 .finput:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc-glow)}
 .finput.ta{min-height:80px;resize:vertical}
@@ -411,6 +430,19 @@ select.finput{cursor:pointer;appearance:none;-webkit-appearance:none;background-
   .mob-bar .vt{margin-left:auto}
   .mob-bar .vt button{padding:7px 11px}
   .mob-bar .vt .lbl{display:none}
+  /* V41 : tout tient sur une ligne, même sur iPhone SE (le groupe de vues et 📋 ne rétrécissent jamais) */
+  .mob-bar{gap:6px;padding:8px 10px}
+  .mob-bar .btn-filter-toggle{padding:6px 10px;flex-shrink:0}
+  .mob-bar .chip-mine{padding:5px 10px;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis}
+  .mob-bar .vt{flex-shrink:0}
+  .mob-bar .vt button{padding:7px 9px}
+  .mob-bar .tk-btn{flex-shrink:0}
+}
+@media(max-width:380px){   /* V41 : petits Android (360 px) et iPhone SE : quelques pixels de plus */
+  .mob-bar{gap:5px;padding:8px}
+  .mob-bar .btn-filter-toggle{padding:6px 8px}
+  .mob-bar .chip-mine{padding:5px 8px}
+  .mob-bar .tk-btn{padding:6px 8px}
 }
 
 /* ─── FILTRES COMPACTS : portrait ET paysage (même taille) ─── */
@@ -500,6 +532,14 @@ body.v-taches .search-wrap{visibility:hidden}
   .toolbar .vt-grp{display:none}
   .toolbar .stats{flex:0 0 100%}
   .mob-bar .tk-btn{margin-left:2px}
+  /* V41 (essai) : colonne Chantier fixe à gauche, 20 % plus étroite (170 → 136 px), 2 lignes au plus */
+  .tbl-wrap thead th:first-child,.tbl-wrap td.cn{position:sticky;left:0}
+  .tbl-wrap thead th:first-child{z-index:4}
+  .tbl-wrap td.cn{z-index:2;background:var(--surf);min-width:136px;width:136px;max-width:136px;padding-left:10px;padding-right:8px;transition:box-shadow .15s}
+  .tbl-wrap tr:hover td.cn{background:var(--surf2)}
+  .tbl-outer:not(.at-start) .tbl-wrap td.cn,.tbl-outer:not(.at-start) .tbl-wrap thead th:first-child{box-shadow:6px 0 8px -5px rgba(0,0,0,.75)}
+  .tbl-outer::before{display:none}   /* l'ombre de gauche est portée par la colonne fixe */
+  .cn-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 }
 </style>
 </head>
@@ -519,7 +559,7 @@ body.v-taches .search-wrap{visibility:hidden}
 
     <div class="url-input-wrap" id="urlBlock">
       <label for="apiUrlInput">URL du script (Apps Script)</label>
-      <input type="url" id="apiUrlInput" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="url-hint">Cette URL vous est fournie par l\'administrateur.</p>
+      <input type="url" id="apiUrlInput" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="url-hint">Cette URL vous est fournie par l'administrateur.</p>
     </div>
     <div class="url-input-wrap">
       <label for="loginUser">Identifiant</label>
@@ -1247,12 +1287,15 @@ function setView(v) {
   // Mes tâches : les filtres, la recherche et « Mes chantiers » n'ont pas d'effet → masqués
   document.body.classList.toggle('v-taches', v === 'taches');
   if (v === 'taches') document.getElementById('toolbar').classList.remove('mob-open');
+  const w = document.querySelector('#mainContent .tbl-wrap');
+  if (w) w.scrollTop = 0;   // V41 : changer de vue repart en haut du tableau
   render();
   document.getElementById('mainContent').scrollTop = 0;
 }
 
 function render() {
   const el = document.getElementById('mainContent');
+  if (view !== 'table' || !loaded || !filtered.length) el.classList.remove('v-tbl');   // V41 : seul le tableau défile dans sa zone
   if (!loaded) {
     el.innerHTML = '<div class="loading"><div class="spin"></div>Chargement…</div>';
     return;
@@ -1283,7 +1326,7 @@ function renderTable(el) {
   const sep = doneRows.length ? `<tr class="done-sep${open?' open':''}" id="doneSec" onclick="toggleDone()"><td colspan="${cols.length}"><div class="done-h"><span class="chev">▾</span>📦 Chantiers archivés <span class="cbadge">${doneRows.length}</span><span class="done-hint">contrôle fait, plans et étiquettes en ordre</span></div></td></tr>` : '';
   const rowHtml = r => `
     <tr onclick="openDet(${r._row})">
-      <td class="cn">${esc(r.chantier)}</td>
+      <td class="cn"><div class="cn-t">${esc(r.chantier)}</div></td>
       <td class="addr" title="${esc(r.adresse)}">${esc(r.adresse)}</td>
       <td>${esc(r.type)}</td>
       <td>${bStatut(r.statut)}</td>
@@ -1294,15 +1337,21 @@ function renderTable(el) {
       <td>${bEtiq(r.etiquettes)}</td>
       <td>${bExt(r.facteurs)}</td>
     </tr>`;
+  // V41 : le tableau défile dans sa propre zone → on garde la position lors d'un nouveau rendu (synchro, filtre)
+  const old = el.querySelector('.tbl-wrap');
+  const keep = old ? [old.scrollTop, old.scrollLeft] : null;
+  el.classList.add('v-tbl');
   el.innerHTML = `<div class="tbl-outer at-start"><div class="tbl-wrap"><table><thead><tr>${cols.map(c=>
     `<th class="${c.k===sortKey?'sorted':''}" onclick="sortBy('${c.k}')">${c.l}${arr(c.k)}</th>`
   ).join('')}</tr></thead><tbody>${mainRows.map(rowHtml).join('')}${sep}${open ? doneRows.map(rowHtml).join('') : ''}</tbody></table></div></div>`;
-  // Ombres gauche/droite fixes : indiquent qu'il reste du tableau à faire défiler
+  // Ombres gauche/droite fixes : indiquent qu'il reste du tableau à faire défiler ; ombre sous les titres s'il y a des lignes au-dessus
   const wrap = el.querySelector('.tbl-wrap');
   const outer = el.querySelector('.tbl-outer');
+  if (keep) { wrap.scrollTop = keep[0]; wrap.scrollLeft = keep[1]; }
   const updateShadow = () => {
     outer.classList.toggle('at-end', wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 2);
     outer.classList.toggle('at-start', wrap.scrollLeft <= 2);
+    outer.classList.toggle('scrolled', wrap.scrollTop > 2);
   };
   wrap.addEventListener('scroll', updateShadow, { passive: true });
   updateShadow();
@@ -1353,6 +1402,21 @@ function toggleOverdue() {
   render();
 }
 
+// V41 : « 🏁 Fini le 12/11/2026 · il y a 5 sem. » pour les chantiers « Terminé » qui ont une date de fin (rien sinon)
+function finTxt(r) {
+  if (!tTermine(r)) return '';
+  const m = String(r.fin || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return '';
+  const j = Math.round((new Date().setHours(12, 0, 0, 0) - new Date(+m[3], +m[2] - 1, +m[1], 12)) / 86400000);
+  const age = j < 0 ? '' : j === 0 ? "aujourd'hui" : j === 1 ? 'hier' : j < 14 ? `il y a ${j} j`
+    : j < 61 ? `il y a ${Math.floor(j / 7)} sem.` : `il y a ${Math.floor(j / 30.44)} mois`;
+  return `<div class="ctl-fin">🏁 Fini le ${esc(r.fin)}${age ? ' · ' + age : ''}</div>`;
+}
+// Tri « fini depuis le plus longtemps d'abord » ; sans date de fin : à la fin, par nom
+function parFin(a, b) {
+  return ((dateNum(a.fin) || 99999999) - (dateNum(b.fin) || 99999999)) || a.chantier.localeCompare(b.chantier, 'fr');
+}
+
 function renderControls(el) {
   const today = dateNum(dmy(new Date()));
   const tomorrow = dateNum(dmy(new Date(Date.now() + 86400000)));
@@ -1387,6 +1451,7 @@ function renderControls(el) {
       <div class="ctl-main">
         <div class="ctl-name">${esc(r.chantier)}</div>
         <div class="ctl-addr">📍 ${esc(r.adresse) || '—'}</div>
+        ${finTxt(r)}
         ${info ? `<div class="ctl-info">${info}</div>` : ''}
         ${withTime ? (isExt(r) ? `<div class="ctl-badges">${bPlanExt(r)}</div>` : '') : `<div class="ctl-badges">${bCtrlCard(r.controle)}${bPlanExt(r)}${bEtiqCard(r.etiquettes)}</div>`}
         ${acts}
@@ -1440,7 +1505,7 @@ function renderControls(el) {
   // 2) Contrôles à planifier (chantiers Terminés uniquement) : « À prévoir » dont les plans sont prêts, et les « Non-conforme » (à recontrôler)
   const toBook = filtered
     .filter(r => r.statut === 'Terminé' && !(dateNum(r.date_controle) >= today) && ((r.controle === 'À prévoir' && plansReady(r)) || String(r.controle).startsWith('Non-conforme')))
-    .sort(byName);
+    .sort(parFin);   // V41 : fini depuis le plus longtemps en haut
   html += section('tobook', '📝 Contrôles à planifier', toBook, 'Aucun contrôle à planifier.');
 
   // 3) Chantiers terminés dont il reste du back-office : contrôle à planifier dès que c'est fini
@@ -1552,6 +1617,7 @@ function mesTaches() {
     .map(x => {
       const liste = allData.filter(regles[x.code]);
       if (x.info) liste.sort(parDate);
+      else if (x.code === 'T_CTRL_A_PLANIFIER') liste.sort(parFin);   // V41 : même ordre que la vue Contrôles
       return { ...x, liste };
     });
 }
@@ -1596,6 +1662,7 @@ function tacheItem(r, x) {
       <div class="ctl-main">
         <div class="ctl-name">${esc(r.chantier)}</div>
         <div class="ctl-addr">📍 ${esc(r.adresse) || '—'}</div>
+        ${finTxt(r)}
         ${badges ? `<div class="ctl-badges">${badges}</div>` : ''}
       </div>
       <div class="ctl-side">${tech}</div>
@@ -1728,6 +1795,36 @@ function bStatutCard(s) { return badge(COUL_STATUT, s, '🏗️'); }
 // ═══════════════════════════════════════════════
 //  DETAIL PANEL
 // ═══════════════════════════════════════════════
+// V41 : une fenêtre (fiche, Nouveau, Compte, Réglages) ne se ferme par un clic sur le fond sombre que si
+// le clic a COMMENCÉ et FINI sur le fond (une sélection de texte relâchée sur le fond ne ferme plus rien).
+let ovDown = null;
+document.addEventListener('pointerdown', e => { ovDown = e.target; }, true);
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (!t || !t.classList || !(t.classList.contains('d-overlay') || t.classList.contains('m-overlay'))) return;
+  if (ovDown !== t) e.stopPropagation();
+}, true);
+
+// V41 : bouton ⧉ « Copier » (Chantier, Adresse) dans la fiche
+const ICON_COPY = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4.5V4a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 21 4v9a1.5 1.5 0 0 1-1.5 1.5H19"/><rect x="3" y="8.5" width="12.5" height="12.5" rx="2"/></svg>';
+async function copyFld(btn, key) {
+  const v = String((curRow && curRow[key]) || '');
+  if (!v) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(v); ok = true; }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = v; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, v.length);
+    try { ok = document.execCommand('copy'); } catch (_) {}
+    ta.remove();
+  }
+  btn.classList.add('done');
+  btn.dataset.tip = ok ? 'Copié ✓' : 'Copie impossible';
+  clearTimeout(btn._t);
+  btn._t = setTimeout(() => { btn.classList.remove('done'); btn.dataset.tip = 'Copier'; }, 1500);
+}
+
 function openDet(rowNum) {
   const r = allData.find(x => x._row === rowNum);
   if (!r) return;
@@ -1774,8 +1871,10 @@ function renderDet() {
     return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
   };
 
-  const f = (lbl, key, type='text', opts=null) => {
+  const f = (lbl, key, type='text', opts=null, copy=false) => {
     const v = curRow[key] || '';
+    if (!editing && copy && v) return `<div class="fld"><div class="flbl">${lbl}</div>
+      <div class="fval cp-fld"><span class="cp-txt">${esc(v)}</span><button type="button" class="cp-btn" data-tip="Copier" aria-label="Copier ${lbl.toLowerCase()}" onclick="copyFld(this,'${key}')">${ICON_COPY}</button></div></div>`;
     if (!editing) return `<div class="fld${type==='textarea'?' full':''}"><div class="flbl">${lbl}</div>
       <div class="fval${v?'':' empty'}">${v?esc(v):'—'}</div></div>`;
     if (opts) {
@@ -1810,9 +1909,9 @@ function renderDet() {
 
   document.getElementById('dBody').innerHTML = quick + `
     <div class="dsec"><div class="dsec-ttl">Identification</div><div class="fg2">
-      ${f('Chantier','chantier')}
+      ${f('Chantier','chantier','text',null,true)}
       ${f('Type','type','text',TYPE_CATEGORIES)}
-      ${f('Adresse','adresse')} ${f('Contact client','contact')}
+      ${f('Adresse','adresse','text',null,true)} ${f('Contact client','contact')}
       ${f('Accès','acces','text',['Client','Clés','Contact'])}
     </div></div>
     <div class="dsec"><div class="dsec-ttl">Statut & Affectation</div><div class="fg2">
