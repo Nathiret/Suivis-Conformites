@@ -1,6 +1,6 @@
 // ============================================================
 // T.I.S – Suivi Conformités Électriques
-// Google Apps Script – Web App API  (v8 : adresse de l'app lue dans les Propriétés du script ; v7 : rôle Admin + écran « Réglages notifications »)
+// Google Apps Script – Web App API  (v9 : notifications test → ouvrent Mes tâches ; v8 : adresse de l'app lue dans les Propriétés du script ; v7 : rôle Admin + écran « Réglages notifications »)
 //
 // PREMIÈRE INSTALLATION :
 //   1. Extensions > Apps Script > coller ce code > Enregistrer
@@ -503,7 +503,7 @@ function envoyerNotification(prenoms, titre, message, url) {
 // Pour tester quelqu'un d'autre, remplacer 'nathan' par son prénom (sans accent, en minuscules).
 function testerNotification() {
   const qui = 'nathan';
-  const res = envoyerNotification([qui], '🔔 Test T.I.S', 'Les notifications de Suivi Confo. fonctionnent sur cet appareil.');
+  const res = envoyerNotification([qui], '🔔 Test T.I.S', 'Les notifications de Suivi Confo. fonctionnent sur cet appareil.', appUrl() + '?page=taches');   // v9 : ouvre Mes tâches
   Logger.log('Réponse OneSignal : ' + JSON.stringify(res));
   if (res.http !== 200) {
     Logger.log('❌ Erreur ' + res.http + ' : vérifie la clé ONESIGNAL_REST_KEY et l\'App ID dans les Propriétés du script.');
@@ -1397,7 +1397,7 @@ function testNotif(qui, me) {
   const p = lirePersonnes().filter(x => x.id === id)[0];
   if (!p) fail('BAD_DATA', 'Personne inconnue, ou sans code dans l\'onglet Accès.');
   const de = String(me.user).split('(')[0].trim();
-  const res = envoyerNotification([id], '🔔 Test T.I.S', 'Notification test envoyée par ' + de + '. Si tu la vois, les notifications fonctionnent sur cet appareil.', appUrl());
+  const res = envoyerNotification([id], '🔔 Test T.I.S', 'Notification test envoyée par ' + de + '. Si tu la vois, les notifications fonctionnent sur cet appareil.', appUrl() + '?page=taches');   // v9 : ouvre Mes tâches, comme les vraies notifications
   const statut = res.http !== 200 ? 'erreur' : (!res.id || res.errors ? 'aucun' : 'envoye');
   return { success: true, qui: p.nom, statut: statut, detail: statut === 'erreur' ? 'Erreur OneSignal ' + res.http : '' };
 }

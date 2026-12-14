@@ -136,14 +136,52 @@ function lirePageUrl() {
     const u = new URL(location.href);
     if (u.searchParams.has('page')) { u.searchParams.delete('page'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
   } catch(e) {}
-  if (v) pendingPage = v;
+  if (v) { pendingPage = v; effacerPageNotif(); }   // V44 : la page vient de l'adresse, la réserve du service worker ne sert plus
 }
 // App déjà ouverte : toucher la notification change de vue (fiche ou fenêtre ouverte refermée)
 function notifClic(ev) {
   const href = (ev && ((ev.result && ev.result.url) || (ev.notification && ev.notification.launchURL))) || '';
-  const v = pageDepuisUrl(href);
-  if (!v || !TOKEN || !ME) { if (v) pendingPage = v; return; }
+  allerVueNotif(pageDepuisUrl(href));
+}
+function allerVueNotif(v) {
+  if (!v) return;
+  if (!TOKEN || !ME) { pendingPage = v; return; }
   if (!editing) closeDet();
   closeAdd(); closeCompte();
   setView(v);
 }
+
+// ── V44 : iPhone, app déjà ouverte en arrière-plan ──
+// OneSignal remet l'app au premier plan sans charger ?page=… : le service worker (OneSignalSDKWorker.js)
+// envoie alors la page demandée par un message, et la garde aussi en réserve (cache « tis-notif », 60 s)
+// au cas où l'app était endormie. Lue au retour sur l'app, puis effacée.
+const NOTIF_MAX_MS = 60000;
+let notifDernierT = 0;   // évite d'appliquer deux fois le même toucher (message + réserve)
+function appliquerPageNotif(m) {
+  if (!m || !m.tisPage || !m.t || m.t === notifDernierT || Date.now() - m.t > NOTIF_MAX_MS) return;
+  notifDernierT = m.t;
+  allerVueNotif(PAGE_VUES[m.tisPage] || null);
+}
+function effacerPageNotif() {
+  try { if ('caches' in window) caches.open('tis-notif').then(c => c.delete('page-en-attente')).catch(() => {}); } catch(e) {}
+}
+function lirePageNotif() {
+  try {
+    if (!('caches' in window)) return;
+    caches.open('tis-notif')
+      .then(c => c.match('page-en-attente').then(r => r ? r.json().then(m => { c.delete('page-en-attente'); appliquerPageNotif(m); }) : null))
+      .catch(() => {});
+  } catch(e) {}
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', ev => {
+    const m = ev.data;
+    if (m && m.tisPage) { effacerPageNotif(); appliquerPageNotif(m); }
+  });
+  try { navigator.serviceWorker.startMessages(); } catch(e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  lirePageNotif();
+  setTimeout(lirePageNotif, 1500);   // le service worker peut écrire la réserve juste après le retour sur l'app
+});
