@@ -92,6 +92,7 @@ function notifRefresh() {
     'error': `Le service de notifications n'a pas pu se charger (connexion ?). Ferme et rouvre l'app pour réessayer.`,
   };
   z.innerHTML = T[st] || '';
+  notifDiag();
 }
 
 async function notifEnable() {
@@ -160,7 +161,9 @@ let notifDernierT = 0;   // évite d'appliquer deux fois le même toucher (messa
 function appliquerPageNotif(m) {
   if (!m || !m.tisPage || !m.t || m.t === notifDernierT || Date.now() - m.t > NOTIF_MAX_MS) return;
   notifDernierT = m.t;
-  allerVueNotif(PAGE_VUES[m.tisPage] || null);
+  const v = PAGE_VUES[m.tisPage] || null;
+  allerVueNotif(v);
+  try { caches.open('tis-notif').then(c => c.put('diag-app', new Response(JSON.stringify({ t: Date.now(), tisT: m.t, vue: v })))).catch(() => {}); } catch(e) {}   // V45 : diagnostic
 }
 function effacerPageNotif() {
   try { if ('caches' in window) caches.open('tis-notif').then(c => c.delete('page-en-attente')).catch(() => {}); } catch(e) {}
@@ -180,8 +183,35 @@ if ('serviceWorker' in navigator) {
   });
   try { navigator.serviceWorker.startMessages(); } catch(e) {}
 }
-document.addEventListener('visibilitychange', () => {
+// V45 : relu au retour sur l'app (visibilitychange, focus, pageshow), puis 1,5 s et 4 s plus tard
+// (le service worker peut écrire la réserve juste après le retour sur l'app)
+function retourSurApp() {
   if (document.visibilityState !== 'visible') return;
   lirePageNotif();
-  setTimeout(lirePageNotif, 1500);   // le service worker peut écrire la réserve juste après le retour sur l'app
-});
+  setTimeout(lirePageNotif, 1500);
+  setTimeout(lirePageNotif, 4000);
+}
+document.addEventListener('visibilitychange', retourSurApp);
+window.addEventListener('focus', retourSurApp);
+window.addEventListener('pageshow', retourSurApp);
+
+// V45 : diagnostic (Admin, panneau Compte) : version du service worker, dernier toucher reçu, lecture par l'app
+function notifDiag() {
+  const el = document.getElementById('notifDiag');
+  if (!el) return;
+  if (!isAdmin() || !('caches' in window)) { el.innerHTML = ''; return; }
+  const h = t => { try { return new Date(t).toLocaleTimeString('fr-BE'); } catch(e) { return '?'; } };
+  const lire = (c, k) => c.match(k).then(r => r ? r.json() : null).catch(() => null);
+  caches.open('tis-notif').then(c => Promise.all([lire(c, 'sw-version'), lire(c, 'derniere-notif'), lire(c, 'diag-app')]))
+    .then(([sv, dn, da]) => {
+      const l = [];
+      l.push('Programme de notifications : ' + (sv ? '<b>' + esc(sv.v) + '</b>' : 'ancien (avant V45)'));
+      if (!dn) l.push('Dernier toucher : aucun enregistré');
+      else {
+        l.push('Dernier toucher : ' + h(dn.t) + ' · page : <b>' + esc(dn.page || 'aucune trouvée') + '</b>');
+        if (!dn.page) l.push('Lien : ' + esc(dn.lien || '—') + ' · clés : ' + esc(dn.cles || '—'));
+        l.push('Lu par l\'app : ' + (da && da.tisT === dn.t ? h(da.t) + ' → vue ' + esc(da.vue || '?') : 'non'));
+      }
+      el.innerHTML = '🔎 ' + l.join('<br>');
+    }).catch(() => {});
+}
