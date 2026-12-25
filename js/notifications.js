@@ -8,8 +8,14 @@
 //  NOTIFICATIONS (OneSignal, web push)
 // ═══════════════════════════════════════════════
 // L'App ID est public. La clé secrète est uniquement dans les Propriétés du script Apps Script.
-const ONESIGNAL_APP_ID = '9f980152-c011-4128-b4c4-426c4898fbae';
-const ONESIGNAL_SAFARI_ID = 'web.onesignal.auto.41aef4b6-51a4-4778-92bc-f3aa3e26acde';
+// V46 : une app OneSignal par adresse (nouvelle adresse app.tech-immo.be ; ancienne adresse GitHub jusqu'au renvoi).
+const OS_APPS = {
+  'app.tech-immo.be': { id: '6619f5f1-fd1d-446c-ac5b-d233ba118a2d', safari: 'web.onesignal.auto.2487def5-35e2-42f0-bbb7-1e786c35cbb1' },
+  '': { id: '9f980152-c011-4128-b4c4-426c4898fbae', safari: 'web.onesignal.auto.41aef4b6-51a4-4778-92bc-f3aa3e26acde' },
+};
+const OS_APP = OS_APPS[location.hostname] || OS_APPS[''];
+const ONESIGNAL_APP_ID = OS_APP.id;
+const ONESIGNAL_SAFARI_ID = OS_APP.safari;
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IS_STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 let OS = null;          // objet OneSignal une fois prêt

@@ -19,7 +19,7 @@
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=45">
+<link rel="stylesheet" href="css/app.css?v=46">
 </head>
 <body>
 
@@ -36,8 +36,8 @@
     </div>
 
     <div class="url-input-wrap" id="urlBlock">
-      <label for="apiUrlInput">URL du script (Apps Script)</label>
-      <input type="url" id="apiUrlInput" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="url-hint">Cette URL vous est fournie par l'administrateur.</p>
+      <label for="apiUrlInput">Lien de connexion</label>
+      <input type="url" id="apiUrlInput" placeholder="Colle ici le lien reçu de Nathan" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="url-hint">Ce lien t'est envoyé par Nathan. À coller une seule fois.</p>
     </div>
     <div class="url-input-wrap">
       <label for="loginUser">Identifiant</label>
@@ -52,7 +52,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
       Se connecter
     </button>
-    <div class="setup-links"><button class="link-btn" id="changeUrlLink" onclick="changeUrl()">Changer l'URL du script</button></div>
+    <div class="setup-links"><button class="link-btn" id="changeUrlLink" onclick="changeUrl()">Changer le lien de connexion</button></div>
   </div>
 </div>
 
@@ -287,12 +287,12 @@
 <div class="toast-wrap" id="toasts"></div>
 
 <!-- Scripts : l'ordre compte (demarrage.js toujours en dernier). Changer ?v= à chaque livraison (cache des téléphones). -->
-<script src="js/commun.js?v=45"></script>
-<script src="js/notifications.js?v=45"></script>
-<script src="js/reglages.js?v=45"></script>
-<script src="js/conformites.js?v=45"></script>
-<script src="js/conformites-fiche.js?v=45"></script>
-<script src="js/taches.js?v=45"></script>
-<script src="js/demarrage.js?v=45"></script>
+<script src="js/commun.js?v=46"></script>
+<script src="js/notifications.js?v=46"></script>
+<script src="js/reglages.js?v=46"></script>
+<script src="js/conformites.js?v=46"></script>
+<script src="js/conformites-fiche.js?v=46"></script>
+<script src="js/taches.js?v=46"></script>
+<script src="js/demarrage.js?v=46"></script>
 </body>
 </html>

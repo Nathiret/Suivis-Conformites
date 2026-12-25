@@ -57,6 +57,7 @@ function init() {
   document.getElementById('saveBtn').innerHTML = SAVE_LABEL;
   document.getElementById('addBtn').innerHTML = ADD_LABEL;
 
+  lireLienConnexion();   // V46 : lien reçu de Nathan (#s=…&u=…)
   API_URL  = lsGet(LS.url) || '';
   TOKEN    = lsGet(LS.token) || '';
   try { ME = JSON.parse(lsGet(LS.me) || 'null'); } catch(e) { ME = null; }
@@ -100,6 +101,32 @@ function init() {
 // ═══════════════════════════════════════════════
 //  CONNEXION
 // ═══════════════════════════════════════════════
+// V46 : lien de connexion personnel « https://app.tech-immo.be/#s=<identifiant du script>&u=<prénom> ».
+// L'adresse du script n'est jamais écrite dans l'app (dépôt public) : elle arrive par ce lien, est gardée sur
+// l'appareil, puis effacée de la barre d'adresse. Ce qui suit # n'est jamais envoyé à l'hébergeur.
+function lienConnexion(txt) {
+  const m = String(txt || '').match(/#(.*)$/);
+  if (!m) return null;
+  const p = new URLSearchParams(m[1]);
+  const s = p.get('s') || '';
+  if (!/^[A-Za-z0-9_-]{40,120}$/.test(s)) return null;
+  return { url: 'https://script.google.com/macros/s/' + s + '/exec', user: (p.get('u') || '').trim().slice(0, 40) };
+}
+// Lit le lien dans l'adresse de la page. Ignoré si on est déjà connecté (un lien ne peut pas détourner une session).
+function lireLienConnexion() {
+  const l = lienConnexion(location.hash);
+  if (!l) return false;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
+  if (lsGet(LS.token)) return false;
+  lsSet(LS.url, l.url);
+  if (l.user) lsSet(LS.lastUser, l.user);
+  return true;
+}
+// Lien collé dans un onglet où l'app est déjà ouverte (la page ne se recharge pas)
+window.addEventListener('hashchange', () => {
+  if (lireLienConnexion()) { API_URL = lsGet(LS.url) || ''; showSetup(); }
+});
+
 function showSetup(msg) {
   document.getElementById('app').style.display = 'none';
   document.getElementById('setupScreen').style.display = 'flex';
@@ -129,7 +156,9 @@ async function doLogin() {
   let url = API_URL;
   if (urlVisible) {
     url = document.getElementById('apiUrlInput').value.trim();
-    if (!url.startsWith('https://script.google.com')) { setSetupMsg("L'URL doit commencer par https://script.google.com"); return; }
+    const lien = lienConnexion(url);   // V46 : on peut aussi coller le lien de connexion entier (iPhone)
+    if (lien) url = lien.url;
+    if (!url.startsWith('https://script.google.com/')) { setSetupMsg("Colle le lien de connexion reçu de Nathan (ou l'URL du script)."); return; }
   }
   const user = document.getElementById('loginUser').value.trim();
   const code = document.getElementById('loginCode').value.trim();
